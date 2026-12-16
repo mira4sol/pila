@@ -19,3 +19,24 @@ export const fetchUsdPrices = async (coinIds: string[]): Promise<Map<string, num
   const body = simplePriceSchema.parse(await response.json());
   return new Map(Object.entries(body).map(([id, { usd }]) => [id, usd]));
 };
+
+const usdtQuoteSchema = z.object({
+  tether: z.object({ usd: z.number().positive(), ngn: z.number().positive() }),
+});
+
+/**
+ * NGN per USD, taken from the USDT/NGN market (the rate crypto-to-naira trades at) and corrected
+ * for USDT's small drift from $1.
+ */
+export const fetchUsdNgnRate = async (): Promise<number> => {
+  const url = new URL(`${config.prices.apiUrl}/simple/price`);
+  url.searchParams.set('ids', 'tether');
+  url.searchParams.set('vs_currencies', 'usd,ngn');
+  const response = await fetch(url, {
+    headers: { accept: 'application/json' },
+    signal: AbortSignal.timeout(TIMEOUT_MS),
+  });
+  if (!response.ok) throw new Error(`Price API responded ${response.status}`);
+  const { tether } = usdtQuoteSchema.parse(await response.json());
+  return tether.ngn / tether.usd;
+};

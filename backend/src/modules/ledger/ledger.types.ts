@@ -37,11 +37,13 @@ export type AccountRef = SystemAccountRef | UserAccountRef;
 /**
  * node_float is an asset (debit-normal): what the node holds for us.
  * user, pending_outbound and fees are credit-normal. fees is a clearing account: routing fees are
- * charged into it on settle and paid out of node_float in the same DB transaction.
+ * charged into it on settle and paid out of node_float in the same DB transaction. treasury is
+ * crypto Pila owns outright: what users sold to us in an off-ramp once the fiat payout completed.
  */
 export const NORMAL_SIDE: Record<AccountType, EntryDirection> = {
   node_float: 'debit',
   fees: 'credit',
   user: 'credit',
   pending_outbound: 'credit',
+  treasury: 'credit',
 };

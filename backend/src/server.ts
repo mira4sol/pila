@@ -3,6 +3,7 @@ import { config } from './config/index.js';
 import { pool } from './db/client.js';
 import { assertNodeReady } from './fiber/client.js';
 import { logger } from './utils/logger.js';
+import { startOfframpWorker } from './workers/offramp.worker.js';
 import { startSettlementWorker } from './workers/settlement.worker.js';
 
 const main = async (): Promise<void> => {
@@ -14,6 +15,7 @@ const main = async (): Promise<void> => {
   );
 
   const worker = startSettlementWorker();
+  const offrampWorker = startOfframpWorker();
   const server = createApp().listen(config.port, () => {
     logger.info({ port: config.port }, 'API listening');
   });
@@ -21,7 +23,7 @@ const main = async (): Promise<void> => {
   const shutdown = (signal: string): void => {
     logger.info({ signal }, 'Shutting down');
     server.close();
-    void worker.stop().finally(() => pool.end());
+    void Promise.all([worker.stop(), offrampWorker.stop()]).finally(() => pool.end());
   };
   process.once('SIGINT', () => {
     shutdown('SIGINT');

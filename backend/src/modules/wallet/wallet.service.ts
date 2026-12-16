@@ -1,7 +1,7 @@
 import { ASSET_SYMBOLS, getAsset, type AssetSymbol } from '../../config/assets.js';
 import { db } from '../../db/client.js';
 import { getUserBalances, listUserLedgerEntries, type UserLedgerEntry } from '../ledger/ledger.service.js';
-import { getUsdPrices } from '../prices/prices.service.js';
+import { getUsdNgnRate, getUsdPrices, type UsdNgnRate } from '../prices/prices.service.js';
 
 export const getWalletBalances = async (
   userId: string,
@@ -33,10 +33,16 @@ export interface WalletValuation {
   complete: boolean;
   pricesAsOf: Date | null;
   pricesStale: boolean;
+  /** Null when no fresh USD/NGN rate is available; NGN values are then omitted. */
+  usdNgnRate: UsdNgnRate | null;
 }
 
 export const getWalletValuation = async (userId: string): Promise<WalletValuation> => {
-  const [balances, { prices, asOf, stale }] = await Promise.all([getWalletBalances(userId), getUsdPrices()]);
+  const [balances, { prices, asOf, stale }, usdNgnRate] = await Promise.all([
+    getWalletBalances(userId),
+    getUsdPrices(),
+    getUsdNgnRate(),
+  ]);
   const assets = balances.map(({ asset, balance }): AssetValuation => {
     const price = prices.get(asset);
     const priceScaled = price?.scaled ?? null;
@@ -55,5 +61,6 @@ export const getWalletValuation = async (userId: string): Promise<WalletValuatio
     complete: assets.every((a) => a.valueScaled !== null || a.balance === 0n),
     pricesAsOf: asOf,
     pricesStale: stale,
+    usdNgnRate,
   };
 };

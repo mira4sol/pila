@@ -24,3 +24,5 @@ export const otpVerifyLimit = limiter(15 * 60_000, 20);
 export const moneyMovementLimit = limiter(60_000, 30, userOrIp);
 /** Unauthenticated lookups such as payment links: per IP, generous for real use, slow for guessing. */
 export const publicLookupLimit = limiter(60_000, 60);
+/** Bank name enquiries cost us a provider call and can be used to fish for account holders' names. */
+export const nameEnquiryLimit = limiter(60_000, 20, userOrIp);

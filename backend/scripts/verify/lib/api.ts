@@ -118,3 +118,44 @@ export const display = (baseUnits: bigint, asset: AssetSymbol): string => toDisp
 
 /** jsonb storage reorders keys, so replayed bodies are compared by stable serialization. */
 export const sameJson = (a: unknown, b: unknown): boolean => stableStringify(a) === stableStringify(b);
+
+const recipientCommon = {
+  id: z.uuid(),
+  nickname: z.string(),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+};
+const bankBase = { accountHolderName: z.string(), bankName: z.string(), accountNumber: z.string() };
+
+export const recipientSchema = z.discriminatedUnion('country', [
+  z.strictObject({
+    ...recipientCommon,
+    country: z.literal('NG'),
+    currency: z.literal('NGN'),
+    bankDetails: z.strictObject({ ...bankBase, bankCode: z.string() }),
+  }),
+  z.strictObject({
+    ...recipientCommon,
+    country: z.literal('US'),
+    currency: z.literal('USD'),
+    bankDetails: z.strictObject({
+      ...bankBase,
+      holderType: z.enum(['individual', 'business']),
+      email: z.string().nullable(),
+      ach: z
+        .strictObject({ routingNumber: z.string(), accountType: z.enum(['checking', 'savings']) })
+        .nullable(),
+      wire: z.strictObject({ routingNumber: z.string() }).nullable(),
+      address: z
+        .strictObject({
+          line1: z.string(),
+          line2: z.string().nullable(),
+          city: z.string(),
+          state: z.string(),
+          postalCode: z.string(),
+        })
+        .nullable(),
+    }),
+  }),
+]);
+export type RecipientView = z.infer<typeof recipientSchema>;

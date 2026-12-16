@@ -41,6 +41,28 @@ const envSchema = z.object({
   DOJAH_WEBHOOK_SECRET: z.string().min(1),
   DOJAH_WEBHOOK_IP_ALLOWLIST: csv,
 
+  ANCHOR_API_KEY: z.string().min(1),
+  ANCHOR_BASE_URL: z.url().default('https://api.sandbox.getanchor.co'),
+  /** Our Anchor business customer; US counterparties must be attached to it. */
+  ANCHOR_CUSTOMER_ID: z.string().min(1),
+  /** Anchor deposit accounts that fund payouts, one per fiat currency. */
+  ANCHOR_NGN_ACCOUNT_ID: z.string().min(1),
+  ANCHOR_USD_ACCOUNT_ID: z.string().min(1),
+  /** Unset until a webhook URL is registered with Anchor; the webhook endpoint then rejects everything. */
+  ANCHOR_WEBHOOK_SECRET: z.preprocess(
+    (value) => (value === '' ? undefined : value),
+    z.string().min(16).optional(),
+  ),
+  ANCHOR_POLL_INTERVAL_MS: z.coerce.number().int().positive().default(10_000),
+
+  OFFRAMP_MIN_USD: z
+    .string()
+    .regex(/^\d+(\.\d{1,2})?$/, 'OFFRAMP_MIN_USD must be a dollar amount')
+    .default('1'),
+  /** How long a payout whose submit outcome is unknown waits before the worker checks and retries it. */
+  OFFRAMP_SUBMIT_RETRY_SECONDS: z.coerce.number().int().positive().default(60),
+  OFFRAMP_MAX_SUBMIT_ATTEMPTS: z.coerce.number().int().positive().default(5),
+
   SEED_USER_EMAIL: z.email(),
   SEED_USER_2_EMAIL: z.email(),
 });
@@ -77,6 +99,19 @@ export const config = {
     widgetId: env.DOJAH_WIDGET_ID,
     webhookSecret: env.DOJAH_WEBHOOK_SECRET,
     webhookIpAllowlist: env.DOJAH_WEBHOOK_IP_ALLOWLIST,
+  },
+  anchor: {
+    apiKey: env.ANCHOR_API_KEY,
+    baseUrl: env.ANCHOR_BASE_URL.replace(/\/+$/, ''),
+    customerId: env.ANCHOR_CUSTOMER_ID,
+    sourceAccounts: { NGN: env.ANCHOR_NGN_ACCOUNT_ID, USD: env.ANCHOR_USD_ACCOUNT_ID },
+    webhookSecret: env.ANCHOR_WEBHOOK_SECRET,
+    pollIntervalMs: env.ANCHOR_POLL_INTERVAL_MS,
+  },
+  offramp: {
+    minUsd: env.OFFRAMP_MIN_USD,
+    submitRetrySeconds: env.OFFRAMP_SUBMIT_RETRY_SECONDS,
+    maxSubmitAttempts: env.OFFRAMP_MAX_SUBMIT_ATTEMPTS,
   },
   seed: { userEmails: [env.SEED_USER_EMAIL, env.SEED_USER_2_EMAIL] as const },
 } as const;

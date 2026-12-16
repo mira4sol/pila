@@ -36,10 +36,12 @@ export interface UserLedgerEntry {
   createdAt: Date;
 }
 
-const SYSTEM_ACCOUNT_TYPES = ['node_float', 'pending_outbound', 'fees'] as const satisfies Exclude<
-  AccountType,
-  'user'
->[];
+const SYSTEM_ACCOUNT_TYPES = [
+  'node_float',
+  'pending_outbound',
+  'fees',
+  'treasury',
+] as const satisfies Exclude<AccountType, 'user'>[];
 
 /** Ledger misuse is a programming error, not a client error: surface it as a 500 and log it. */
 const ledgerInvariant = (message: string): Error => new Error(`Ledger invariant violated: ${message}`);

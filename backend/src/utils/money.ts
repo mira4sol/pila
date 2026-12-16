@@ -25,3 +25,14 @@ export const toDisplay = (baseUnits: bigint, asset: AssetSymbol): string => {
 export const toHex = (value: bigint): `0x${string}` => `0x${value.toString(16)}`;
 
 export const fromHex = (value: string): bigint => BigInt(value);
+
+/** A non-negative integer scaled by 10^decimals -> exact decimal string without trailing zeros. */
+export const formatScaled = (scaled: bigint, decimals: number): string => {
+  const scale = 10n ** BigInt(decimals);
+  const fraction = (scaled % scale).toString().padStart(decimals, '0').replace(/0+$/, '');
+  return `${scaled / scale}${fraction ? `.${fraction}` : ''}`;
+};
+
+/** Minor units (kobo, cents) -> "1234.50". */
+export const formatMinorUnits = (minor: bigint): string =>
+  `${minor / 100n}.${(minor % 100n).toString().padStart(2, '0')}`;

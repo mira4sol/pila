@@ -1,6 +1,6 @@
 import { ASSET_SYMBOLS, getAsset, type AssetSymbol } from '../../config/assets.js';
 import { config } from '../../config/index.js';
-import { fetchUsdPrices } from '../../prices/client.js';
+import { fetchUsdNgnRate, fetchUsdPrices } from '../../prices/client.js';
 import { logger } from '../../utils/logger.js';
 
 /** USD prices are carried as integers scaled by 10^12, so valuation never touches floats. */
@@ -21,7 +21,7 @@ export interface UsdPrices {
 }
 
 /** "0.00126104" or "1" -> scaled bigint. Numbers go through toFixed so exponent forms ("1e-7") are handled. */
-const toScaled = (value: string | number): bigint => {
+export const toScaled = (value: string | number): bigint => {
   const text = typeof value === 'number' ? value.toFixed(PRICE_DECIMALS) : value;
   const [whole = '0', fraction = ''] = text.split('.');
   return (
@@ -83,3 +83,39 @@ export const getUsdPrices = async (): Promise<UsdPrices> => {
     stale: MARKET_COINS.size > 0 && !fresh,
   };
 };
+
+let ngnRate: { scaled: bigint; fetchedAt: number } | undefined;
+let ngnInFlight: Promise<void> | undefined;
+let ngnLastFailureAt = 0;
+
+const refreshNgnRate = (): Promise<void> => {
+  ngnInFlight ??= fetchUsdNgnRate()
+    .then((rate) => {
+      ngnRate = { scaled: toScaled(rate), fetchedAt: Date.now() };
+    })
+    .catch((err: unknown) => {
+      ngnLastFailureAt = Date.now();
+      logger.warn({ err: err instanceof Error ? err.message : String(err) }, 'USD/NGN rate refresh failed');
+    })
+    .finally(() => {
+      ngnInFlight = undefined;
+    });
+  return ngnInFlight;
+};
+
+export interface UsdNgnRate {
+  /** NGN per USD, scaled by 10^PRICE_DECIMALS. */
+  scaled: bigint;
+  asOf: Date;
+}
+
+/** Null when no fresh rate is available: money is never priced on a stale FX rate. */
+export const getUsdNgnRate = async (): Promise<UsdNgnRate | null> => {
+  const fresh = (): boolean => ngnRate !== undefined && Date.now() - ngnRate.fetchedAt < CACHE_MS;
+  if (!fresh() && Date.now() - ngnLastFailureAt >= CACHE_MS) await refreshNgnRate();
+  return fresh() && ngnRate ? { scaled: ngnRate.scaled, asOf: new Date(ngnRate.fetchedAt) } : null;
+};
+
+/** A USD amount scaled by 10^PRICE_DECIMALS -> the NGN amount at `rate`, same scale. */
+export const usdToNgnScaled = (usdScaled: bigint, rate: UsdNgnRate): bigint =>
+  (usdScaled * rate.scaled) / 10n ** BigInt(PRICE_DECIMALS);

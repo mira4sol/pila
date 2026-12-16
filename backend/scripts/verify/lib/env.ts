@@ -16,6 +16,9 @@ const envSchema = z.object({
   PAYER_FIBER_RPC_URL: optional(z.url()),
   VERIFY_DEPOSIT_TIMEOUT_SECONDS: z.coerce.number().int().positive().default(600),
   WORKER_POLL_INTERVAL_MS: z.coerce.number().int().positive().default(3000),
+  /** Set to test the signed Anchor webhook; must match the server's value. */
+  ANCHOR_WEBHOOK_SECRET: optional(z.string()),
+  VERIFY_OFFRAMP_TIMEOUT_SECONDS: z.coerce.number().int().positive().default(240),
 });
 
 export type VerifyEnv = z.infer<typeof envSchema>;

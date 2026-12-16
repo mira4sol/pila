@@ -31,7 +31,13 @@ const timestamps = {
 
 export const kycStatus = pgEnum('kyc_status', ['unverified', 'pending', 'verified', 'failed']);
 export const userStatus = pgEnum('user_status', ['active', 'suspended']);
-export const accountType = pgEnum('account_type', ['user', 'node_float', 'pending_outbound', 'fees']);
+export const accountType = pgEnum('account_type', [
+  'user',
+  'node_float',
+  'pending_outbound',
+  'fees',
+  'treasury',
+]);
 export const entryDirection = pgEnum('entry_direction', ['debit', 'credit']);
 export const ledgerTxType = pgEnum('ledger_tx_type', [
   'deposit',
@@ -40,11 +46,25 @@ export const ledgerTxType = pgEnum('ledger_tx_type', [
   'external_transfer_settle',
   'external_transfer_reverse',
   'fee',
+  'offramp_reserve',
+  'offramp_settle',
+  'offramp_reverse',
 ]);
 export const invoiceStatus = pgEnum('invoice_status', ['open', 'paid', 'expired', 'cancelled']);
 export const transferKind = pgEnum('transfer_kind', ['internal', 'external']);
 export const transferStatus = pgEnum('transfer_status', ['pending', 'succeeded', 'failed']);
 export const idempotencyStatus = pgEnum('idempotency_status', ['in_progress', 'completed']);
+export const recipientCountry = pgEnum('recipient_country', ['NG', 'US']);
+export const bankAccountType = pgEnum('bank_account_type', ['checking', 'savings']);
+export const accountHolderType = pgEnum('account_holder_type', ['individual', 'business']);
+export const payoutRail = pgEnum('payout_rail', ['nip', 'ach', 'wire']);
+export const offrampStatus = pgEnum('offramp_status', [
+  'pending',
+  'processing',
+  'completed',
+  'failed',
+  'reversed',
+]);
 
 /** Asset and country/currency codes are validated in code against src/config; stored as plain text. */
 export const users = pgTable(
@@ -252,12 +272,168 @@ export const transfers = pgTable(
   ],
 );
 
+/**
+ * Saved bank payout destinations. NG rows carry a bank code; US rows carry an ACH and/or wire
+ * routing number (banks often publish different ones for each rail). Rows are soft-deleted so
+ * future payouts can still point at the destination they were sent to.
+ */
+export const recipients = pgTable(
+  'recipients',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id),
+    nickname: text('nickname').notNull(),
+    /** lower(nickname), set by the repository. A column, not an expression index: drizzle-kit re-creates partial expression indexes on every push. */
+    nicknameKey: text('nickname_key').notNull(),
+    country: recipientCountry('country').notNull(),
+    currency: text('currency').notNull(),
+    accountHolderName: text('account_holder_name').notNull(),
+    holderType: accountHolderType('holder_type').notNull().default('individual'),
+    bankName: text('bank_name').notNull(),
+    accountNumber: text('account_number').notNull(),
+    bankCode: text('bank_code'),
+    achRoutingNumber: text('ach_routing_number'),
+    achAccountType: bankAccountType('ach_account_type'),
+    wireRoutingNumber: text('wire_routing_number'),
+    addressLine1: text('address_line1'),
+    addressLine2: text('address_line2'),
+    city: text('city'),
+    state: text('state'),
+    postalCode: text('postal_code'),
+    /** Beneficiary email; Anchor requires one for US wires. */
+    email: text('email'),
+    deletedAt: timestamp('deleted_at', { withTimezone: true }),
+    ...timestamps,
+  },
+  (t) => [
+    uniqueIndex('recipients_user_nickname_key')
+      .on(t.userId, t.nicknameKey)
+      .where(sql`${t.deletedAt} IS NULL`),
+    index('recipients_user_idx').on(t.userId, t.createdAt),
+    check(
+      'recipients_currency_matches_country',
+      sql`(${t.country} = 'NG' AND ${t.currency} = 'NGN') OR (${t.country} = 'US' AND ${t.currency} = 'USD')`,
+    ),
+    check(
+      'recipients_ng_fields',
+      sql`${t.country} <> 'NG' OR (${t.bankCode} IS NOT NULL AND ${t.achRoutingNumber} IS NULL AND ${t.wireRoutingNumber} IS NULL)`,
+    ),
+    check(
+      'recipients_us_fields',
+      sql`${t.country} <> 'US' OR (${t.bankCode} IS NULL AND (${t.achRoutingNumber} IS NOT NULL OR ${t.wireRoutingNumber} IS NOT NULL))`,
+    ),
+    check(
+      'recipients_ach_account_type',
+      sql`(${t.achRoutingNumber} IS NULL) = (${t.achAccountType} IS NULL)`,
+    ),
+    // Fedwire needs the beneficiary's address; ACH does not.
+    check(
+      'recipients_wire_address',
+      sql`${t.wireRoutingNumber} IS NULL OR (${t.addressLine1} IS NOT NULL AND ${t.city} IS NOT NULL AND ${t.state} IS NOT NULL AND ${t.postalCode} IS NOT NULL)`,
+    ),
+  ],
+);
+
+/** One Anchor counterparty per recipient and rail (a US counterparty holds a single routing number). */
+export const anchorCounterparties = pgTable(
+  'anchor_counterparties',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    recipientId: uuid('recipient_id')
+      .notNull()
+      .references(() => recipients.id),
+    rail: payoutRail('rail').notNull(),
+    counterpartyId: text('counterparty_id').notNull(),
+    counterpartyType: text('counterparty_type').notNull(),
+    /** Name on the account as Anchor reports it (bank name enquiry for NG). */
+    accountName: text('account_name').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [unique('anchor_counterparties_recipient_rail_key').on(t.recipientId, t.rail)],
+);
+
+export interface OfframpDestination {
+  nickname: string;
+  country: 'NG' | 'US';
+  accountName: string;
+  accountNumber: string;
+  bankName: string;
+  bankCode: string | null;
+  routingNumber: string | null;
+  holderType: 'individual' | 'business';
+}
+
+/**
+ * A user selling crypto for fiat paid to a saved recipient through Anchor. The crypto is reserved
+ * in pending_outbound until Anchor reports the fiat payout final. Rates are integers scaled by 10^12.
+ */
+export const offramps = pgTable(
+  'offramps',
+  {
+    id: uuid('id').primaryKey(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id),
+    recipientId: uuid('recipient_id')
+      .notNull()
+      .references(() => recipients.id),
+    asset: text('asset').notNull(),
+    amount: amount('amount').notNull(),
+    rail: payoutRail('rail').notNull(),
+    fiatCurrency: text('fiat_currency').notNull(),
+    /** Kobo or cents. */
+    fiatAmount: amount('fiat_amount').notNull(),
+    usdValueCents: amount('usd_value_cents').notNull(),
+    assetUsdRate: amount('asset_usd_rate').notNull(),
+    usdNgnRate: amount('usd_ngn_rate'),
+    /** Snapshot of where the money went, kept even if the recipient is later deleted. */
+    destination: jsonb('destination').$type<OfframpDestination>().notNull(),
+    /** Our reference on the Anchor transfer; Anchor refuses a second transfer with the same one. */
+    reference: text('reference').notNull(),
+    anchorCounterpartyId: text('anchor_counterparty_id').notNull(),
+    anchorTransferId: text('anchor_transfer_id'),
+    providerStatus: text('provider_status'),
+    status: offrampStatus('status').notNull().default('pending'),
+    failureReason: text('failure_reason'),
+    submitAttempts: integer('submit_attempts').notNull().default(0),
+    lastAttemptAt: timestamp('last_attempt_at', { withTimezone: true }),
+    lastCheckedAt: timestamp('last_checked_at', { withTimezone: true }),
+    completedAt: timestamp('completed_at', { withTimezone: true }),
+    ...timestamps,
+  },
+  (t) => [
+    unique('offramps_reference_key').on(t.reference),
+    unique('offramps_anchor_transfer_id_key').on(t.anchorTransferId),
+    check('offramps_amount_positive', sql`${t.amount} > 0`),
+    check('offramps_fiat_amount_positive', sql`${t.fiatAmount} > 0`),
+    check(
+      'offramps_rail_currency',
+      sql`(${t.rail} = 'nip' AND ${t.fiatCurrency} = 'NGN' AND ${t.usdNgnRate} IS NOT NULL)
+        OR (${t.rail} IN ('ach', 'wire') AND ${t.fiatCurrency} = 'USD')`,
+    ),
+    index('offramps_open_idx')
+      .on(t.status)
+      .where(sql`${t.status} IN ('pending', 'processing')`),
+    index('offramps_user_idx').on(t.userId, t.createdAt),
+  ],
+);
+
 export type User = typeof users.$inferSelect;
 export type Account = typeof accounts.$inferSelect;
 export type LedgerTransaction = typeof ledgerTransactions.$inferSelect;
 export type LedgerEntry = typeof ledgerEntries.$inferSelect;
 export type Invoice = typeof invoices.$inferSelect;
 export type Transfer = typeof transfers.$inferSelect;
+export type Recipient = typeof recipients.$inferSelect;
+export type NewRecipient = typeof recipients.$inferInsert;
+export type BankAccountType = (typeof bankAccountType.enumValues)[number];
+export type AccountHolderType = (typeof accountHolderType.enumValues)[number];
+export type PayoutRailType = (typeof payoutRail.enumValues)[number];
+export type Offramp = typeof offramps.$inferSelect;
+export type NewOfframp = typeof offramps.$inferInsert;
+export type AnchorCounterpartyRow = typeof anchorCounterparties.$inferSelect;
 export type AccountType = (typeof accountType.enumValues)[number];
 export type LedgerTxType = (typeof ledgerTxType.enumValues)[number];
 export type EntryDirection = (typeof entryDirection.enumValues)[number];

@@ -25,7 +25,9 @@
     "verify:deposits": "tsx scripts/verify/deposits.ts",
     "verify:transfers": "tsx scripts/verify/transfers.ts",
     "verify:send": "tsx scripts/verify/send.ts",
-    "verify:ledger": "tsx scripts/verify/ledger.ts"
+    "verify:ledger": "tsx scripts/verify/ledger.ts",
+    "verify:recipients": "tsx scripts/verify/recipients.ts",
+    "verify:offramps": "tsx scripts/verify/offramps.ts"
   },
   "dependencies": {
     "dotenv": "^18.0.10",
