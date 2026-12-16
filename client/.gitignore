@@ -1,0 +1,23 @@
+# client/ (Vite + React + TanStack Router)
+
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+dist-ssr/
+.vite/
+
+# Env (commit .env.example only)
+.env
+.env.*
+!.env.example
+*.local
+
+# TanStack Router temp files (routeTree.gen.ts is committed on purpose)
+.tanstack/
+
+# Tests and tooling
+coverage/
+*.tsbuildinfo
+.eslintcache
