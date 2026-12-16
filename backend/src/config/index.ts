@@ -1,0 +1,84 @@
+import 'dotenv/config';
+import { z } from 'zod';
+
+const csv = z
+  .string()
+  .default('')
+  .transform((value) =>
+    value
+      .split(',')
+      .map((item) => item.trim())
+      .filter(Boolean),
+  );
+
+const envSchema = z.object({
+  NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+  PORT: z.coerce.number().int().positive().default(3000),
+  LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace']).default('info'),
+  TRUST_PROXY: z.stringbool().default(false),
+
+  DATABASE_URL: z.url(),
+
+  JWT_SECRET: z.string().min(32),
+  JWT_TTL_SECONDS: z.coerce.number().int().positive().default(3600),
+
+  OTP_TTL_SECONDS: z.coerce.number().int().positive().default(300),
+  OTP_MAX_ATTEMPTS: z.coerce.number().int().positive().default(5),
+
+  RESEND_API_KEY: z.string().min(1),
+  EMAIL_FROM: z.string().min(3),
+
+  FIBER_RPC_URL: z.url(),
+  FIBER_NETWORK: z.literal('testnet'),
+  FIBER_MAX_FEE_RATE_PER_THOUSAND: z.coerce.number().int().min(1).max(1000).default(5),
+  FIBER_INVOICE_EXPIRY_SECONDS: z.coerce.number().int().positive().default(3600),
+  FIBER_PAYMENT_TIMEOUT_SECONDS: z.coerce.number().int().positive().default(60),
+  WORKER_POLL_INTERVAL_MS: z.coerce.number().int().positive().default(3000),
+  PRICE_API_URL: z.url().default('https://api.coingecko.com/api/v3'),
+  PRICE_CACHE_SECONDS: z.coerce.number().int().positive().default(60),
+
+  DOJAH_WIDGET_ID: z.string().min(1),
+  DOJAH_WEBHOOK_SECRET: z.string().min(1),
+  DOJAH_WEBHOOK_IP_ALLOWLIST: csv,
+
+  SEED_USER_EMAIL: z.email(),
+  SEED_USER_2_EMAIL: z.email(),
+});
+
+const parsed = envSchema.safeParse(process.env);
+
+if (!parsed.success) {
+  console.error('Invalid environment configuration:\n' + z.prettifyError(parsed.error));
+  process.exit(1);
+}
+
+const env = parsed.data;
+
+export const config = {
+  env: env.NODE_ENV,
+  isProduction: env.NODE_ENV === 'production',
+  port: env.PORT,
+  logLevel: env.LOG_LEVEL,
+  trustProxy: env.TRUST_PROXY,
+  databaseUrl: env.DATABASE_URL,
+  jwt: { secret: env.JWT_SECRET, ttlSeconds: env.JWT_TTL_SECONDS },
+  otp: { ttlSeconds: env.OTP_TTL_SECONDS, maxAttempts: env.OTP_MAX_ATTEMPTS },
+  email: { resendApiKey: env.RESEND_API_KEY, from: env.EMAIL_FROM },
+  fiber: {
+    rpcUrl: env.FIBER_RPC_URL,
+    network: env.FIBER_NETWORK,
+    maxFeeRatePerThousand: env.FIBER_MAX_FEE_RATE_PER_THOUSAND,
+    invoiceExpirySeconds: env.FIBER_INVOICE_EXPIRY_SECONDS,
+    paymentTimeoutSeconds: env.FIBER_PAYMENT_TIMEOUT_SECONDS,
+  },
+  worker: { pollIntervalMs: env.WORKER_POLL_INTERVAL_MS },
+  prices: { apiUrl: env.PRICE_API_URL.replace(/\/+$/, ''), cacheSeconds: env.PRICE_CACHE_SECONDS },
+  dojah: {
+    widgetId: env.DOJAH_WIDGET_ID,
+    webhookSecret: env.DOJAH_WEBHOOK_SECRET,
+    webhookIpAllowlist: env.DOJAH_WEBHOOK_IP_ALLOWLIST,
+  },
+  seed: { userEmails: [env.SEED_USER_EMAIL, env.SEED_USER_2_EMAIL] as const },
+} as const;
+
+export type AppConfig = typeof config;

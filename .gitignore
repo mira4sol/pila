@@ -1,0 +1,48 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Build output
+dist/
+build/
+out/
+coverage/
+*.tsbuildinfo
+
+# Environment and secrets (keep the examples)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Local runtime data: Postgres data, logs, cached tokens, invoices, QR codes
+.local/
+*.log
+logs/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Fiber / CKB node data, if ever kept next to the code
+/fiber*/
+/ckb-data/
+
+# Claude Code personal settings
+.claude/settings.local.json
+.claude/worktrees/
+
+# Editors and OS
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
+*.swp
+*~
+
+# Caches
+.cache/
+.eslintcache
+.turbo/
