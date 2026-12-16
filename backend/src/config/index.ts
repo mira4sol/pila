@@ -43,6 +43,11 @@ const envSchema = z.object({
   CHANNEL_KEEPER_INTERVAL_MS: z.coerce.number().int().positive().default(60_000),
   /** Fall back to peers found in the network graph when the preferred ones fail. */
   CHANNEL_PEER_DISCOVERY: z.stringbool().default(true),
+  /**
+   * Refuse deposit invoices the node cannot receive in one payment: 'public' counts only public
+   * channels (what outside payers can use), 'any' also private ones (local payer-node testing), 'off'.
+   */
+  DEPOSIT_INBOUND_CHECK: z.enum(['public', 'any', 'off']).default('public'),
   /** Node pubkeys the keeper must never open channels with, comma separated. */
   CHANNEL_PEER_BLOCKLIST: csv,
   PRICE_API_URL: z.url().default('https://api.coingecko.com/api/v3'),
@@ -107,6 +112,7 @@ export const config = {
   },
   worker: { pollIntervalMs: env.WORKER_POLL_INTERVAL_MS },
   ckb: { rpcUrl: env.CKB_RPC_URL },
+  deposits: { inboundCheck: env.DEPOSIT_INBOUND_CHECK },
   channelKeeper: {
     enabled: env.CHANNEL_KEEPER_ENABLED,
     intervalMs: env.CHANNEL_KEEPER_INTERVAL_MS,

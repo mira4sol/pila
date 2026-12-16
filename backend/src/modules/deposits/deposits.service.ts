@@ -13,14 +13,16 @@ import {
   type InvoiceRecord,
   type NewInvoice,
 } from '../../repositories/invoices.repository.js';
-import { badRequest, isUniqueViolation, notFound } from '../../utils/errors.js';
+import { badRequest, isUniqueViolation, liquidityUnavailable, notFound } from '../../utils/errors.js';
 import { logger } from '../../utils/logger.js';
+import { toDisplay } from '../../utils/money.js';
 import {
   ensureSystemAccounts,
   ensureUserAccounts,
   getAccountId,
   postLedgerTransaction,
 } from '../ledger/ledger.service.js';
+import { maxReceivable } from '../liquidity/liquidity.service.js';
 
 export type Deposit = InvoiceRecord;
 
@@ -52,12 +54,33 @@ export interface CreatedDeposit {
   qrData: string;
 }
 
+/**
+ * Refuses an invoice the node could not receive: a payment must fit in one channel's remote side,
+ * and without that room the payer's attempt fails in their wallet with nothing reaching us.
+ */
+const assertReceivable = async (asset: AssetSymbol, amount: bigint): Promise<void> => {
+  const scope = config.deposits.inboundCheck;
+  if (scope === 'off') return;
+  const room = await maxReceivable(asset, scope === 'any');
+  if (amount <= room) return;
+  logger.warn(
+    { asset, amount: toDisplay(amount, asset), canReceive: toDisplay(room, asset) },
+    'Deposit refused: not enough receiving room',
+  );
+  throw liquidityUnavailable(
+    room === 0n
+      ? `Pila can’t receive ${asset} deposits right now. Please try again later.`
+      : `Pila can receive at most ${toDisplay(room, asset)} ${asset} in one deposit right now. Try a smaller amount or try again later.`,
+  );
+};
+
 export const createDeposit = async (
   userId: string,
   asset: AssetSymbol,
   amount: bigint,
 ): Promise<CreatedDeposit> => {
   if (amount <= 0n) throw badRequest('Amount must be greater than zero');
+  await assertReceivable(asset, amount);
 
   const created = await newInvoice({
     asset,

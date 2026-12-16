@@ -10,6 +10,7 @@ export type ErrorCode =
   | 'IDEMPOTENCY_KEY_REUSED'
   | 'IDEMPOTENCY_IN_PROGRESS'
   | 'INVALID_DESTINATION'
+  | 'LIQUIDITY_UNAVAILABLE'
   | 'RATE_LIMITED'
   | 'UPSTREAM_ERROR'
   | 'INTERNAL_ERROR';
@@ -37,6 +38,9 @@ export const insufficientFunds = (): AppError =>
   new AppError(422, 'INSUFFICIENT_FUNDS', 'Insufficient funds');
 export const invalidDestination = (message: string): AppError =>
   new AppError(422, 'INVALID_DESTINATION', message);
+/** The node cannot carry this payment right now (no channel with enough room); not the user's fault. */
+export const liquidityUnavailable = (message: string): AppError =>
+  new AppError(422, 'LIQUIDITY_UNAVAILABLE', message);
 export const upstreamError = (message: string): AppError => new AppError(502, 'UPSTREAM_ERROR', message);
 
 export interface ErrorBody {

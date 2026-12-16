@@ -16,6 +16,12 @@ export interface ChannelPolicy {
   /** Display units: the smallest channel worth opening (and the peers' auto-accept minimum). */
   minFunding: string;
   /**
+   * Display units. Below this much receiving room in one public channel, the keeper reports it:
+   * deposits from outside payers larger than the room cannot arrive. Only peers (or our own
+   * payments out) can create receiving room, so the keeper alerts rather than acts.
+   */
+  minInbound: string;
+  /**
    * Tried first, in order. When all are down or refusing (or the list is empty), the keeper falls
    * back to peers discovered from the network graph. A peer that fails is skipped for a cool-down.
    */
@@ -56,24 +62,28 @@ export const CHANNEL_POLICIES: Record<AssetSymbol, ChannelPolicy> = {
     minOutbound: '200',
     fundingAmount: '1000',
     minFunding: '500',
+    minInbound: '50',
     preferredPeers: [CKBA_NODE_1, CKBA_NODE_2],
   },
   RUSD: {
     minOutbound: '5',
     fundingAmount: '50',
     minFunding: '20',
+    minInbound: '5',
     preferredPeers: [CKBA_NODE_1, CKBA_NODE_2],
   },
   SUSD: {
     minOutbound: '20',
     fundingAmount: '200',
     minFunding: '10',
+    minInbound: '20',
     preferredPeers: [SUSD_PUDGE_HUB, SUSD_NODE_2],
   },
   cWBTC: {
     minOutbound: '2',
     fundingAmount: '20',
     minFunding: '10',
+    minInbound: '1',
     preferredPeers: [CKBA_NODE_1, CKBA_NODE_2],
   },
 };

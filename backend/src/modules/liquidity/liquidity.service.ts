@@ -41,6 +41,10 @@ export interface AssetLiquidity {
   outbound: string;
   /** Display units we can receive now over ready public channels. */
   inbound: string;
+  /** Display units: the largest single deposit an outside payer can send now (one channel's room). */
+  canReceive: string;
+  /** True when canReceive is below the policy's minInbound: outside deposits will start failing. */
+  receivingLow: boolean;
   readyChannels: number;
   detail: string;
 }
@@ -60,6 +64,23 @@ let lastReport: LiquidityReport | null = null;
 export const getLiquidityReport = (): LiquidityReport | null => lastReport;
 
 const sum = (values: bigint[]): bigint => values.reduce((total, value) => total + value, 0n);
+
+const max = (values: bigint[]): bigint => values.reduce((top, value) => (value > top ? value : top), 0n);
+
+/** Largest single payment receivable now: a payment must fit in one channel's remote balance. */
+const largestReceivable = (channels: FiberChannel[], asset: AssetSymbol, includePrivate: boolean): bigint =>
+  max(
+    channels
+      .filter((c) => c.asset === asset && c.status === 'ready' && c.enabled && (includePrivate || c.isPublic))
+      .map((c) => c.remoteBalance),
+  );
+
+/**
+ * The most the node can receive in `asset` in one payment right now. Public channels only, unless
+ * private ones (e.g. to a local test payer) should count too.
+ */
+export const maxReceivable = async (asset: AssetSymbol, includePrivate: boolean): Promise<bigint> =>
+  largestReceivable(await listChannels(), asset, includePrivate);
 
 const cooldownKey = (asset: AssetSymbol, peer: ChannelPeer): string => `${asset}:${peer.pubkey}`;
 
@@ -311,13 +332,23 @@ export const previewChannelCandidates = async (
 const logChanges = (report: LiquidityReport): void => {
   for (const current of report.assets) {
     const previous = lastReport?.assets.find((a) => a.asset === current.asset);
-    if (previous?.status === current.status && previous.detail === current.detail) continue;
     const fields = {
       asset: current.asset,
       outbound: current.outbound,
       inbound: current.inbound,
+      canReceive: current.canReceive,
       detail: current.detail,
     };
+    if (previous?.receivingLow !== current.receivingLow) {
+      if (current.receivingLow)
+        logger.error(
+          fields,
+          `Receiving room low: ${current.asset} deposits above ${current.canReceive} from outside payers will fail. ` +
+            `Send some ${current.asset} out through a public channel or get a peer to open an inbound channel.`,
+        );
+      else if (previous) logger.info(fields, `Receiving room restored for ${current.asset}`);
+    }
+    if (previous?.status === current.status && previous.detail === current.detail) continue;
     if (current.status === 'healthy') logger.info(fields, 'Channel liquidity ready');
     else if (current.status === 'unfunded' || current.status === 'failing')
       logger.error(fields, `Channel liquidity ${current.status}: sends in ${current.asset} may fail`);
@@ -350,10 +381,13 @@ export const maintainChannels = async (): Promise<LiquidityReport> => {
     const outbound = sum(ready.map((c) => c.localBalance));
     const inbound = sum(ready.map((c) => c.remoteBalance));
     const opening = await abandonStuck(mine.filter((c) => c.status === 'opening'));
+    const canReceive = largestReceivable(channels, asset, false);
     const base = {
       asset,
       outbound: toDisplay(outbound, asset),
       inbound: toDisplay(inbound, asset),
+      canReceive: toDisplay(canReceive, asset),
+      receivingLow: canReceive < toBaseUnits(policy.minInbound, asset),
       readyChannels: ready.length,
     };
 
