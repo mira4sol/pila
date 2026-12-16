@@ -2,6 +2,7 @@ import { Link } from '@tanstack/react-router'
 import { Button } from '#/components/ui/button'
 import { CIRCLE_BUTTON_CLASS, CircleButton } from '#/components/ui/icon-button'
 import { Icon } from '#/components/ui/icon'
+import { Skeleton } from '#/components/ui/skeleton'
 import { RateCard } from '#/components/wallet/rate-card'
 import { useTotalBalance } from '#/hooks/use-total-balance'
 import { openDeposit, startScan, startWithdraw } from '#/stores/actions'
@@ -48,9 +49,12 @@ export const MobileHomeHeader = () => {
           type="button"
           onClick={toggleCurrency}
           aria-label="Total balance, tap to switch currency"
+          aria-busy={total === null || undefined}
           className="mt-3.5 text-center text-[clamp(42px,14vw,62px)] leading-[1.05] font-bold tracking-[-.045em]"
         >
-          {total}
+          {total ?? (
+            <Skeleton className="my-[0.05em] h-[1em] w-[4.2em] rounded-2xl" />
+          )}
         </button>
         <div className="mt-2 text-[13px] text-mu2">
           Tap to see it in {currency === 'USD' ? 'naira' : 'dollars'}

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ChangeEvent } from 'react'
-import { Button, LinkButton } from '#/components/ui/button'
+import { Button } from '#/components/ui/button'
 import { Icon } from '#/components/ui/icon'
 import { IconButton } from '#/components/ui/icon-button'
 import { Spinner } from '#/components/ui/spinner'
@@ -174,13 +174,6 @@ export const QrScanner = () => {
           <Icon name="img" />
           Choose from photos
         </Button>
-        <LinkButton
-          tone="light"
-          className="mt-1 justify-self-center"
-          onClick={controller.loadSample}
-        >
-          Use a sample QR code
-        </LinkButton>
         <input
           ref={cameraInput}
           type="file"

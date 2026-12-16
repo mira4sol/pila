@@ -49,13 +49,6 @@ export const WaitingCard = ({ title, detail }: WaitingCardProps) => (
   </div>
 )
 
-/** Divider row holding a "Simulate …" demo button (`.demo`). */
-export const DemoBar = ({ children }: { readonly children: ReactNode }) => (
-  <div className="mt-6 flex justify-center border-t border-ln pt-3.5">
-    {children}
-  </div>
-)
-
 /** Where a withdrawal is going (`.dest`). */
 export const DestinationSummary = ({
   info,

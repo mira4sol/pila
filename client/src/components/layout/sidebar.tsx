@@ -1,12 +1,13 @@
 import { PilaMark } from '#/components/brand/pila-mark'
 import { Card } from '#/components/ui/card'
 import { Icon } from '#/components/ui/icon'
+import { Skeleton } from '#/components/ui/skeleton'
 import { CurrencyToggle } from '#/components/wallet/currency-toggle'
 import { useTotalBalance } from '#/hooks/use-total-balance'
 import type { AppPath } from '#/lib/navigation'
+import { useActivity } from '#/hooks/use-activity'
 import { isLive } from '#/lib/transactions'
 import { useUiStore } from '#/stores/ui-store'
-import { useWalletStore } from '#/stores/wallet-store'
 import type { IconName } from '#/types/icon'
 import { Link } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
@@ -26,7 +27,7 @@ const WalletCard = () => {
         Total balance
       </div>
       <div className="text-[32px] leading-[1.15] font-bold tracking-[-.03em] wrap-anywhere">
-        {total}
+        {total ?? <Skeleton className="my-[0.075em] h-[1em] w-40" />}
       </div>
     </Card>
   )
@@ -52,7 +53,7 @@ const NavItem = ({ to, icon, children }: NavItemProps) => (
 )
 
 const PendingCount = () => {
-  const count = useWalletStore((s) => s.txs.filter(isLive).length)
+  const count = useActivity().txs.filter(isLive).length
   if (!count) return null
   return (
     <span

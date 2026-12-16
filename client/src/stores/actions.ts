@@ -1,53 +1,66 @@
+import { activityId, offrampToTx, transferToTx } from '#/lib/activity'
+import { toApiAmount, toApiAsset } from '#/lib/api-assets'
+import { ASSETS } from '#/lib/assets'
 import { userFromEmail } from '#/lib/auth'
-import { isValidEmail } from '#/lib/validation'
-import { ASSETS, DEFAULT_PAYMENT } from '#/lib/assets'
 import { copyText } from '#/lib/clipboard'
-import { SAMPLE_CKB_ADDRESS } from '#/lib/constants'
-import { HOUR } from '#/lib/format'
-import { createSampleInvoice } from '#/lib/invoice'
+import { DOJAH_KYC_URL } from '#/lib/env'
+import {
+  ApiError,
+  errorMessage,
+  idempotencyKey,
+  settleIdempotencyKey,
+} from '#/lib/http-client'
+import { createDeposit } from '#/lib/http_requests/deposits.request'
+import { createKycSession } from '#/lib/http_requests/kyc.request'
+import { createOfframp } from '#/lib/http_requests/offramps.request'
+import {
+  createRecipient,
+  deleteRecipient,
+} from '#/lib/http_requests/recipients.request'
+import {
+  createInternalTransfer,
+  createTransfer,
+} from '#/lib/http_requests/transfers.request'
 import { navigateTo } from '#/lib/navigation'
 import {
-  generateCkbAddress,
-  generateInvoice,
-  generateSessionId,
-} from '#/lib/random'
+  depositQuery,
+  depositsQuery,
+  meQuery,
+  offrampQuery,
+  recipientsQuery,
+  refreshMoney,
+  transferQuery,
+} from '#/lib/queries'
+import { queryClient } from '#/lib/query-client'
+import { railFor, toRecipient } from '#/lib/recipients'
+import { txAmountText, txTitle } from '#/lib/transactions'
+import { isValidEmail } from '#/lib/validation'
 import {
-  createTransaction,
-  isIncoming,
-  stageFor,
-  txAmountText,
-  txTitle,
-} from '#/lib/transactions'
-import type { NewTransaction } from '#/lib/transactions'
-import { DESTINATION_ERRORS, isValidAddress, withdrawFee } from '#/lib/withdraw'
+  readBalances,
+  readRecipients,
+  readTransaction,
+} from '#/lib/wallet-data'
+import { DESTINATION_ERRORS, isValidAddress } from '#/lib/withdraw'
 import type { WithdrawDestination } from '#/lib/withdraw'
 import { useClockStore } from '#/stores/clock-store'
 import {
   isInvoiceReady,
   selectRecipient,
   useFlowStore,
+  withdrawFeeOf,
 } from '#/stores/flow-store'
 import type { WithdrawFlow } from '#/stores/flow-store'
+import { useSessionStore } from '#/stores/session-store'
 import { useUiStore } from '#/stores/ui-store'
 import type { SheetView } from '#/stores/ui-store'
-import { useSessionStore } from '#/stores/session-store'
 import { useUserStore } from '#/stores/user-store'
-import { useWalletStore } from '#/stores/wallet-store'
+import type { AuthSession, CreateRecipientInput } from '#/types/api'
 import type { Country, Recipient, Transaction, TxKind } from '#/types/wallet'
 
-const wallet = () => useWalletStore.getState()
 const ui = () => useUiStore.getState()
 const flow = () => useFlowStore.getState()
 const account = () => useUserStore.getState()
 const session = () => useSessionStore.getState()
-
-const findTx = (id: string | null): Transaction | undefined =>
-  id ? wallet().txs.find((t) => t.id === id) : undefined
-
-const txContext = () => ({
-  recipients: wallet().recipients,
-  rate: wallet().rate,
-})
 
 /* ---------- toasts & clipboard ---------- */
 
@@ -60,6 +73,18 @@ export const copyWithToast = async (value: string): Promise<void> => {
       ? 'Copied to clipboard'
       : 'Copying is blocked here. Select the text instead.',
   )
+}
+
+/** Shows why a request failed; a missing identity check gets a shortcut to start it. */
+const notifyError = (error: unknown): void => {
+  if (error instanceof ApiError && error.code === 'KYC_REQUIRED') {
+    notify('Verify your identity first to move money.', {
+      label: 'Verify',
+      run: () => ui().openSheet('settings'),
+    })
+    return
+  }
+  notify(errorMessage(error))
 }
 
 /* ---------- opening things ---------- */
@@ -146,11 +171,11 @@ export const continueFromDestination = (): void => {
       return
     }
     const { meta } = w.parsed
-    if (meta.amount != null) {
+    if (meta.amountText != null) {
       flow().patchWithdraw({
         asset: meta.asset,
         locked: true,
-        amount: String(meta.amount),
+        amount: meta.amountText,
         fixed: true,
       })
       ui().goTo('w-review')
@@ -166,28 +191,13 @@ export const continueFromDestination = (): void => {
     return
   }
   flow().patchWithdraw({ locked: false, fixed: false })
-  if (!isDestinationReady(w, wallet().recipients)) {
+  if (!isDestinationReady(w, readRecipients())) {
     if (w.dest === 'user')
       flow().setFieldError('email', DESTINATION_ERRORS.user)
     if (w.dest === 'l1') flow().setFieldError('address', DESTINATION_ERRORS.l1)
     return
   }
   ui().goTo('w-amt')
-}
-
-export const applySampleInvoice = (): void => {
-  const invoice = createSampleInvoice()
-  const { errors } = flow().withdraw
-  flow().patchWithdraw({ invoice, errors: { ...errors, invoice: '' } })
-  flow().parseInvoice(true)
-}
-
-export const applySampleAddress = (): void => {
-  const { errors } = flow().withdraw
-  flow().patchWithdraw({
-    address: SAMPLE_CKB_ADDRESS,
-    errors: { ...errors, address: '' },
-  })
 }
 
 export const fillInvoiceFromScan = (invoice: string): void => {
@@ -197,107 +207,163 @@ export const fillInvoiceFromScan = (invoice: string): void => {
     parsed: null,
     errors: { ...errors, invoice: '' },
   })
-  flow().parseInvoice(true)
+  flow().parseInvoice()
 }
 
 export const retryInvoiceRead = (): void => {
   flow().patchWithdraw({ parsed: null })
-  flow().parseInvoice(true)
+  flow().parseInvoice()
 }
 
 export const selectCountry = (country: Country): void => {
   flow().patchWithdraw({ country, recipientQuery: '' })
-  if (!selectRecipient(flow().withdraw, wallet().recipients))
+  if (!selectRecipient(flow().withdraw, readRecipients()))
     flow().patchWithdraw({ recipientId: null })
 }
 
+/** Undo window for a removal; matches how long a toast with an action stays up. */
+const UNDO_MS = 4_600
+
+/** Hides the recipient now and deletes it once the Undo window has passed. */
 export const removeRecipient = (id: string): void => {
-  const removed = wallet().removeRecipient(id)
-  if (!removed) return
+  const key = recipientsQuery.queryKey
+  const list = queryClient.getQueryData(key) ?? []
+  const index = list.findIndex((r) => r.id === id)
+  if (index < 0) return
+  const removed = list[index]
+  queryClient.setQueryData(key, (current = []) =>
+    current.filter((r) => r.id !== id),
+  )
   if (flow().withdraw.recipientId === id)
     flow().patchWithdraw({ recipientId: null })
-  notify(`Removed ${removed.recipient.name}`, {
+
+  const timer = setTimeout(() => {
+    deleteRecipient(id)
+      .catch((error: unknown) => {
+        notify(`Couldn’t remove ${removed.nickname}. ${errorMessage(error)}`)
+      })
+      .finally(() => void queryClient.invalidateQueries({ queryKey: key }))
+  }, UNDO_MS)
+
+  notify(`Removed ${toRecipient(removed).name}`, {
     label: 'Undo',
-    run: () => wallet().restoreRecipient(removed.recipient, removed.index),
+    run: () => {
+      clearTimeout(timer)
+      queryClient.setQueryData(key, (current = []) =>
+        current.some((r) => r.id === id)
+          ? current
+          : [...current.slice(0, index), removed, ...current.slice(index)],
+      )
+    },
   })
 }
 
-export const saveRecipient = (recipient: Recipient): void => {
-  wallet().addRecipient(recipient)
+/** Saves a bank recipient and selects it. Rejects with the API error so the form can show it. */
+export const saveRecipient = async (
+  input: CreateRecipientInput,
+): Promise<void> => {
+  const created = await createRecipient(input)
+  queryClient.setQueryData(recipientsQuery.queryKey, (current = []) => [
+    ...current,
+    created,
+  ])
+  void queryClient.invalidateQueries({ queryKey: recipientsQuery.queryKey })
+  const recipient = toRecipient(created)
   flow().patchWithdraw({ recipientId: recipient.id })
   ui().back()
   notify(`${recipient.name} added`)
 }
 
-export const currentWithdrawFee = (): number => {
-  const w = flow().withdraw
-  return withdrawFee(w.dest, selectRecipient(w, wallet().recipients), w.asset)
-}
+export const currentWithdrawFee = (): number => withdrawFeeOf(flow().withdraw)
 
 export const setMaxAmount = (): void => {
   const { asset } = flow().withdraw
+  const balance = readBalances()?.[asset]
+  if (balance === undefined) return
   const { decimals } = ASSETS[asset]
   const m = 10 ** decimals
   const max = Math.max(
     0,
-    Math.floor((wallet().balances[asset] - currentWithdrawFee()) * m + 1e-9) /
-      m,
+    Math.floor((balance - currentWithdrawFee()) * m + 1e-9) / m,
   )
   flow().patchWithdraw({ amount: max ? max.toFixed(decimals) : '0' })
 }
 
-/** Adds a transaction and shows its progress in the open sheet. */
-const startTransaction = (input: NewTransaction): void => {
-  const tx = {
-    ...createTransaction(input, txContext()),
-    willFail: wallet().consumeFailNext(),
+const WITHDRAW_SCOPE = 'withdraw'
+
+/** Sends the withdrawal and returns it as a Transaction, already cached for the progress view. */
+const submitWithdraw = async (
+  w: WithdrawFlow,
+  recipient: Recipient | undefined,
+): Promise<Transaction | null> => {
+  const asset = toApiAsset(w.asset)
+  const amount = toApiAmount(w.amount)
+  switch (w.dest) {
+    case 'user': {
+      const body = { asset, amount, recipient: { email: w.email.trim() } }
+      const transfer = await createInternalTransfer(
+        body,
+        idempotencyKey(WITHDRAW_SCOPE, body),
+      )
+      queryClient.setQueryData(transferQuery(transfer.id).queryKey, transfer)
+      return transferToTx(transfer, Date.now())
+    }
+    case 'inv': {
+      // The invoice carries its own amount; sending one could only disagree.
+      const body = { asset, to: w.invoice.trim() }
+      const transfer = await createTransfer(
+        body,
+        idempotencyKey(WITHDRAW_SCOPE, body),
+      )
+      queryClient.setQueryData(transferQuery(transfer.id).queryKey, transfer)
+      return transferToTx(transfer, Date.now())
+    }
+    case 'bank': {
+      if (!recipient) return null
+      const body = {
+        asset,
+        amount,
+        recipientId: recipient.id,
+        rail: railFor(recipient),
+      }
+      const offramp = await createOfframp(
+        body,
+        idempotencyKey(WITHDRAW_SCOPE, body),
+      )
+      queryClient.setQueryData(offrampQuery(offramp.id).queryKey, offramp)
+      return offrampToTx(offramp, Date.now())
+    }
+    case 'l1':
+    case null:
+      return null
   }
-  wallet().addTransaction(tx)
-  ui().setSheetTx(tx.id)
-  ui().replaceView('progress', { clearStack: true })
 }
 
-const WITHDRAW_DURATION: Record<
-  Exclude<WithdrawDestination, 'bank'>,
-  number
-> = {
-  user: 4,
-  inv: 6,
-  l1: 14,
-}
-
-const withdrawParty = (w: WithdrawFlow): string => {
-  if (w.dest === 'user') return w.email.trim()
-  if (w.dest === 'inv') return w.invoice.trim()
-  if (w.dest === 'l1') return w.address.trim()
-  return ''
-}
-
-export const confirmWithdraw = (): void => {
+export const confirmWithdraw = async (): Promise<void> => {
   const w = flow().withdraw
-  if (!w.dest) return
+  if (!w.dest || w.submitting) return
   const amount = parseFloat(w.amount)
   const fee = currentWithdrawFee()
-  const recipient = selectRecipient(w, wallet().recipients)
-  if (!(amount > 0) || amount + fee > wallet().balances[w.asset] + 1e-12) return
+  const balance = readBalances()?.[w.asset]
+  const recipient = selectRecipient(w, readRecipients())
+  if (!(amount > 0)) return
+  if (balance !== undefined && amount + fee > balance + 1e-12) return
   if (w.dest === 'bank' && !recipient) return
-  wallet().adjustBalance(w.asset, -(amount + fee))
-  startTransaction({
-    kind: w.dest,
-    asset: w.asset,
-    amount,
-    fee,
-    status: 'pending',
-    elapsed: 0,
-    total:
-      w.dest === 'bank'
-        ? recipient?.country === 'NG'
-          ? 60
-          : 75
-        : WITHDRAW_DURATION[w.dest],
-    recipientId: w.dest === 'bank' ? recipient?.id : undefined,
-    party: withdrawParty(w),
-  })
+
+  flow().patchWithdraw({ submitting: true })
+  try {
+    const tx = await submitWithdraw(w, recipient)
+    settleIdempotencyKey(WITHDRAW_SCOPE)
+    if (!tx) return
+    void refreshMoney()
+    ui().setSheetTx(tx.id)
+    ui().replaceView('progress', { clearStack: true })
+  } catch (error) {
+    settleIdempotencyKey(WITHDRAW_SCOPE, error)
+    notifyError(error)
+  } finally {
+    flow().patchWithdraw({ submitting: false })
+  }
 }
 
 export const retryTransaction = (kind: TxKind): void => {
@@ -311,200 +377,179 @@ export const retryTransaction = (kind: TxKind): void => {
 
 /* ---------- deposit ---------- */
 
-/** Records the deposit invoice as an open transaction (once). */
-const recordInvoice = (): Transaction => {
-  const d = flow().deposit
-  const existing = findTx(d.txId)
-  if (existing?.status === 'open') return existing
-  const amount = parseFloat(d.amount)
-  const tx = createTransaction(
-    {
-      kind: 'dep',
-      asset: d.asset,
-      amount: amount > 0 ? amount : null,
-      status: 'open',
-      party: d.invoice,
-      expiresAt: d.expiresAt,
-      sessionId: d.sessionId,
-    },
-    txContext(),
-  )
-  wallet().addTransaction(tx)
-  flow().patchDeposit({ txId: tx.id })
-  return tx
-}
+const DEPOSIT_SCOPE = 'deposit'
 
-export const createDepositInvoice = (): void => {
+export const createDepositInvoice = async (): Promise<void> => {
   const d = flow().deposit
   if (d.busy) return
   const token = depositToken
-  flow().patchDeposit({ busy: true, createFailed: false })
-  setTimeout(() => {
+  const body = { asset: toApiAsset(d.asset), amount: toApiAmount(d.amount) }
+  flow().patchDeposit({ busy: true, createError: '' })
+  try {
+    const deposit = await createDeposit(
+      body,
+      idempotencyKey(DEPOSIT_SCOPE, body),
+    )
+    settleIdempotencyKey(DEPOSIT_SCOPE)
+    queryClient.setQueryData(depositQuery(deposit.id).queryKey, deposit)
+    queryClient.setQueryData(depositsQuery.queryKey, (current = []) => [
+      deposit,
+      ...current.filter((x) => x.id !== deposit.id),
+    ])
+    void queryClient.invalidateQueries({ queryKey: depositsQuery.queryKey })
+    // The sheet moved on (closed, or a new deposit started) while this was in flight.
     if (token !== depositToken) return
     flow().patchDeposit({ busy: false })
     const { sheet } = ui()
     if (!sheet.open || sheet.view !== 'd-main') return
-    if (wallet().consumeFailNext()) {
-      flow().patchDeposit({ createFailed: true })
-      return
-    }
-    const now = Date.now()
     flow().patchDeposit({
-      invoice: generateInvoice(flow().deposit.amount),
-      sessionId: generateSessionId(),
-      expiresAt: now + HOUR,
-      checkedAt: now,
-      txId: null,
+      invoice: deposit.invoice,
+      sessionId: deposit.shortId ?? '',
+      expiresAt: Date.parse(deposit.expiresAt),
+      txId: activityId('dep', deposit.id),
     })
-    recordInvoice()
     ui().goTo('d-inv')
-  }, 1600)
+  } catch (error) {
+    settleIdempotencyKey(DEPOSIT_SCOPE, error)
+    if (token !== depositToken) return
+    flow().patchDeposit({ busy: false, createError: errorMessage(error) })
+    if (error instanceof ApiError && error.code === 'KYC_REQUIRED')
+      notifyError(error)
+  }
 }
 
 export const copyDepositInvoice = (): void => {
-  recordInvoice()
   void copyWithToast(flow().deposit.invoice)
-}
-
-const payInvoice = (tx: Transaction): void => {
-  wallet().updateTransaction(tx.id, {
-    amount: tx.amount ?? DEFAULT_PAYMENT[tx.asset],
-    status: 'pending',
-    elapsed: 0,
-    total: 6,
-    stage: 0,
-    checkedAt: Date.now(),
-    willFail: wallet().consumeFailNext(),
-  })
-  if (flow().deposit.txId === tx.id) flow().patchDeposit({ txId: null })
-  ui().setSheetTx(tx.id)
-  if (ui().sheet.open) ui().replaceView('progress', { clearStack: true })
-  else ui().openSheet('progress')
-}
-
-export const simulateDepositPayment = (): void => payInvoice(recordInvoice())
-
-export const simulateOpenInvoicePayment = (id: string): void => {
-  const tx = findTx(id)
-  if (tx?.status === 'open') payInvoice(tx)
-}
-
-export const simulateOnChainDeposit = (): void => {
-  const { asset } = flow().deposit
-  startTransaction({
-    kind: 'dl1',
-    asset,
-    amount: DEFAULT_PAYMENT[asset],
-    status: 'pending',
-    elapsed: 0,
-    total: 10,
-    party: generateCkbAddress(),
-  })
 }
 
 /** Opens the payment-link dialog for an open invoice (or the deposit being made). */
 export const sharePaymentLink = (txId?: string): void => {
-  const tx = txId ? findTx(txId) : undefined
-  if (tx) {
-    ui().openModal({
-      kind: 'share',
-      sessionId: tx.sessionId ?? '',
-      asset: tx.asset,
-      amount: tx.amount,
-    })
+  const tx = readTransaction(txId ?? flow().deposit.txId)
+  const sessionId = tx?.sessionId ?? flow().deposit.sessionId
+  if (!sessionId) {
+    notify('This invoice has no payment link. Share the invoice instead.')
     return
   }
-  recordInvoice()
   const d = flow().deposit
-  const amount = parseFloat(d.amount)
+  const amount = tx?.amount ?? parseFloat(d.amount)
   ui().openModal({
     kind: 'share',
-    sessionId: d.sessionId,
-    asset: d.asset,
+    sessionId,
+    asset: tx?.asset ?? d.asset,
     amount: amount > 0 ? amount : null,
   })
 }
 
 /* ---------- account ---------- */
 
-export const verifyIdentity = (demoOpen: boolean): void => {
-  if (account().kycBusy) return
-  account().setDemoOpen(demoOpen)
-  account().setKycBusy(true)
-  setTimeout(() => {
-    account().setKycBusy(false)
-    if (wallet().consumeFailNext()) {
-      notify('We could not check your ID. Try again.')
+const KYC_POLL_MS = 4_000
+
+const kycOutcomeMessage = async (): Promise<string | null> => {
+  const me = await queryClient.fetchQuery({ ...meQuery, staleTime: 0 })
+  switch (me.kycStatus) {
+    case 'verified':
+      return 'Identity verified'
+    case 'failed':
+      return 'We could not verify your ID. Try again.'
+    case 'pending':
+      return 'We are checking your ID. This can take a few minutes.'
+    case 'unverified':
+      return null
+  }
+}
+
+/** While the Dojah window is open, refresh the profile; when it closes, report the outcome. */
+const watchKycWindow = (popup: Window): void => {
+  const id = setInterval(() => {
+    if (!popup.closed) {
+      void queryClient.invalidateQueries({ queryKey: meQuery.queryKey })
       return
     }
-    account().setKycVerified(true)
-    notify('Identity verified')
-  }, 2000)
+    clearInterval(id)
+    account().setKycBusy(false)
+    void kycOutcomeMessage()
+      .then((message) => message && notify(message))
+      .catch(() => undefined)
+  }, KYC_POLL_MS)
 }
 
-export const setDemoKyc = (verified: boolean): void => {
-  account().setKycVerified(verified)
-  account().setDemoOpen(true)
-  account().setKycBusy(false)
-  notify(
-    verified ? 'Identity shows as verified' : 'Identity shows as not verified',
-  )
+const kycUrl = (referenceId: string): string => {
+  const url = new URL(DOJAH_KYC_URL)
+  url.searchParams.set('reference_id', referenceId)
+  return url.toString()
 }
 
-export const setDemoFailNext = (failNext: boolean): void => {
-  wallet().setFailNext(failNext)
-  notify(
-    failNext ? 'The next transaction will fail' : 'Transactions will succeed',
-  )
+/** Starts a Dojah identity check in a new tab, tied to this user by its reference id. */
+export const verifyIdentity = async (): Promise<void> => {
+  if (account().kycBusy) return
+  // Opened before the request, while the click still counts, so it isn't blocked.
+  const popup = window.open('', '_blank')
+  account().setKycBusy(true)
+  try {
+    const { referenceId } = await createKycSession()
+    const url = kycUrl(referenceId)
+    if (!popup || popup.closed) {
+      account().setKycBusy(false)
+      notify('Open the identity check to continue.', {
+        label: 'Open',
+        run: () => void window.open(url, '_blank', 'noopener'),
+      })
+      return
+    }
+    popup.opener = null
+    popup.location.href = url
+    watchKycWindow(popup)
+  } catch (error) {
+    popup?.close()
+    account().setKycBusy(false)
+    if (error instanceof ApiError && error.code === 'CONFLICT')
+      void queryClient.invalidateQueries({ queryKey: meQuery.queryKey })
+    notifyError(error)
+  }
 }
 
-export const confirmLogout = (): void => {
+/** Clears everything that belongs to the signed-in user. */
+const endSession = (): void => {
   ui().closeModal()
   if (ui().sheet.open) ui().closeSheet()
   ui().setScannerOpen(false)
+  account().setKycBusy(false)
+  flow().resetWithdraw()
+  flow().resetDeposit('sUSD')
+  ui().setTxFilter('all')
+  ui().setTxQuery('')
   session().signOut()
+  queryClient.clear()
   navigateTo('/login')
 }
 
+export const confirmLogout = (): void => endSession()
+
+/** A signed-in request came back 401: the token expired or was revoked. */
+export const expireSession = (): void => {
+  if (!session().token) return
+  endSession()
+  notify('Your session has ended. Log in again.')
+}
+
 /** Called once the emailed code is accepted. Serves sign-up and log-in. */
-export const completeSignIn = (email: string): void => {
-  const returning = session().knownEmails.includes(email)
-  const user = userFromEmail(email)
-  session().signIn(email)
-  account().setUser(user)
-  const first = user.name.split(' ')[0]
-  notify(returning ? `Welcome back, ${first}` : `Welcome to Pila, ${first}`)
-}
-
-/* ---------- demo tools ---------- */
-
-export const resetDemo = (): void => {
-  wallet().reset()
-  ui().setTxFilter('all')
-  ui().setTxQuery('')
-  flow().resetDeposit('sUSD')
-  account().resetKyc()
-  notify('Sample data reset')
-}
-
-export const showEmptyWallet = (): void => {
-  wallet().emptyWallet()
-  ui().closeSheet()
-  notify('Showing an empty wallet', { label: 'Undo', run: resetDemo })
-}
-
-export const expireOpenInvoices = (): void => {
-  const open = wallet().txs.filter((t) => t.status === 'open')
-  const now = Date.now()
-  open.forEach((t) => wallet().updateTransaction(t.id, { expiresAt: now }))
+export const completeSignIn = (auth: AuthSession): void => {
+  session().signIn(auth.accessToken, auth.expiresIn)
+  queryClient.setQueryData(meQuery.queryKey, auth.user)
+  const first = userFromEmail(auth.user.email).name.split(' ')[0]
   notify(
-    open.length
-      ? `${open.length} open invoice${open.length > 1 ? 's' : ''} will expire now`
-      : 'No open invoices',
+    auth.isNewUser ? `Welcome to Pila, ${first}` : `Welcome back, ${first}`,
   )
 }
 
-/* ---------- live updates (every second) ---------- */
+/* ---------- live updates ---------- */
+
+/** Once a second: relative times and countdowns re-render. Data polling is TanStack Query's job. */
+export const tick = (): void => {
+  useClockStore.getState().setNow(Date.now())
+}
+
+/* ---------- reacting to status changes ---------- */
 
 const isShowing = (id: string, views: readonly SheetView[]): boolean => {
   const { sheet } = ui()
@@ -516,15 +561,16 @@ const isShowing = (id: string, views: readonly SheetView[]): boolean => {
   )
 }
 
-const expireInvoice = (tx: Transaction): void => {
-  wallet().updateTransaction(tx.id, { status: 'expired' })
-  if (flow().deposit.txId === tx.id) {
+const isShowingDepositInvoice = (id: string): boolean => {
+  const { sheet } = ui()
+  return sheet.open && sheet.view === 'd-inv' && flow().deposit.txId === id
+}
+
+const onInvoiceExpired = (tx: Transaction): void => {
+  if (isShowingDepositInvoice(tx.id)) {
     flow().patchDeposit({ txId: null })
-    const { sheet } = ui()
-    if (sheet.open && sheet.view === 'd-inv') {
-      ui().setSheetTx(tx.id)
-      ui().replaceView('detail', { clearStack: true })
-    }
+    ui().setSheetTx(tx.id)
+    ui().replaceView('detail', { clearStack: true })
   }
   if (!isShowing(tx.id, ['detail']))
     notify(
@@ -533,57 +579,21 @@ const expireInvoice = (tx: Transaction): void => {
     )
 }
 
-const finalize = (tx: Transaction): void => {
-  const now = Date.now()
-  const amount = tx.amount ?? 0
-  if (tx.willFail) {
-    wallet().updateTransaction(tx.id, { status: 'failed', checkedAt: now })
-    if (!isIncoming(tx)) wallet().adjustBalance(tx.asset, amount + tx.fee)
-  } else {
-    wallet().updateTransaction(tx.id, {
-      status: 'success',
-      stage: tx.stages.length - 1,
-      checkedAt: now,
-    })
-    if (isIncoming(tx)) wallet().adjustBalance(tx.asset, amount)
+const onFinished = (tx: Transaction): void => {
+  if (tx.kind === 'dep' && isShowingDepositInvoice(tx.id)) {
+    flow().patchDeposit({ txId: null })
+    ui().setSheetTx(tx.id)
+    ui().replaceView('progress', { clearStack: true })
   }
-  const done = findTx(tx.id)
-  if (done && !isShowing(tx.id, ['progress', 'detail']))
+  if (!isShowing(tx.id, ['progress', 'detail']))
     notify(
-      `${txTitle(done)} ${done.status === 'success' ? 'completed' : 'failed'}`,
+      `${txTitle(tx)} ${tx.status === 'success' ? 'completed' : 'failed'}`,
       viewAction(tx.id),
     )
 }
 
-const advance = (tx: Transaction, now: number): void => {
-  const elapsed = tx.elapsed + 1
-  wallet().updateTransaction(tx.id, {
-    elapsed,
-    checkedAt: elapsed % 3 === 0 ? now : tx.checkedAt,
-    stage: stageFor('pending', elapsed, tx.total, tx.stages.length),
-  })
-  const updated = findTx(tx.id)
-  if (updated && elapsed >= tx.total) finalize(updated)
-}
-
-let tickCount = 0
-
-export const tick = (): void => {
-  tickCount += 1
-  const now = Date.now()
-  wallet()
-    .txs.filter((t) => t.status === 'open' && now >= (t.expiresAt ?? Infinity))
-    .forEach(expireInvoice)
-  wallet()
-    .txs.filter((t) => t.status === 'pending')
-    .forEach((t) => advance(t, now))
-  const { sheet } = ui()
-  if (
-    sheet.open &&
-    (sheet.view === 'd-main' || sheet.view === 'd-inv') &&
-    tickCount % 3 === 0
-  )
-    flow().patchDeposit({ checkedAt: now })
-  if (tickCount % 5 === 0) wallet().driftRate()
-  useClockStore.getState().setNow(now)
+/** A transaction moved on from pending/open: update the sheet and tell the user. */
+export const onTransactionSettled = (tx: Transaction): void => {
+  if (tx.status === 'expired') onInvoiceExpired(tx)
+  else onFinished(tx)
 }

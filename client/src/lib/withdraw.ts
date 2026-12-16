@@ -1,8 +1,7 @@
-import { ASSETS } from '#/lib/assets'
 import { PATTERNS } from '#/lib/constants'
 import { shorten } from '#/lib/format'
 import type { IconName } from '#/types/icon'
-import type { AssetSymbol, Recipient } from '#/types/wallet'
+import type { Recipient } from '#/types/wallet'
 
 export type WithdrawDestination = 'user' | 'inv' | 'l1' | 'bank'
 
@@ -58,30 +57,6 @@ export const isValidAddress = (value: string): boolean =>
 
 export const looksLikeInvoice = (value: string): boolean =>
   PATTERNS.invoice.test(value.trim())
-
-const feeUsd = (
-  dest: WithdrawDestination | null,
-  recipient: Recipient | undefined,
-): number => {
-  if (dest === 'l1') return 0.012
-  if (dest === 'bank' && recipient) {
-    if (recipient.country === 'NG') return 0.5
-    return recipient.method === 'Wire' ? 15 : 1
-  }
-  return 0
-}
-
-/** Network or payout fee in the sending asset, rounded up to its decimals. */
-export const withdrawFee = (
-  dest: WithdrawDestination | null,
-  recipient: Recipient | undefined,
-  asset: AssetSymbol,
-): number => {
-  const info = ASSETS[asset]
-  const fee = feeUsd(dest, recipient) / info.price
-  const m = 10 ** info.decimals
-  return Math.ceil(fee * m - 1e-9) / m
-}
 
 export const withdrawEta = (
   dest: WithdrawDestination | null,

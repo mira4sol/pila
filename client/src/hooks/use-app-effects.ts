@@ -4,7 +4,7 @@ import { registerNavigate } from '#/lib/navigation'
 import { tick } from '#/stores/actions'
 import { useUiStore } from '#/stores/ui-store'
 
-/** Transactions advance, invoices expire and the rate moves once a second. */
+/** Relative times and countdowns move once a second. */
 export const useLiveTicker = (): void => {
   useEffect(() => {
     const id = setInterval(tick, 1000)

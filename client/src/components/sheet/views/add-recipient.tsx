@@ -1,13 +1,17 @@
-import { useEffect, useRef, useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import { useState } from 'react'
 import { Field, Select, TextInput } from '#/components/ui/field'
 import { Icon } from '#/components/ui/icon'
 import { Segmented } from '#/components/ui/segmented'
 import { SheetFooter } from '#/components/ui/sheet-footer'
-import { Hint, Label } from '#/components/ui/typography'
-import { LOOKUP_NAMES, NG_BANKS } from '#/lib/constants'
+import { ErrorText, Hint, Label } from '#/components/ui/typography'
 import { digitsOnly } from '#/lib/format'
-import { saveRecipient } from '#/stores/actions'
+import { errorMessage, validationErrors } from '#/lib/http-client'
+import { ngAccountQuery, ngBanksQuery } from '#/lib/queries'
+import { nicknameFor } from '#/lib/recipients'
+import { notify, saveRecipient } from '#/stores/actions'
 import { useFlowStore } from '#/stores/flow-store'
+import type { CreateRecipientInput } from '#/types/api'
 import type { TransferMethod } from '#/types/wallet'
 
 const METHOD_OPTIONS = [
@@ -15,47 +19,42 @@ const METHOD_OPTIONS = [
   { value: 'Wire', label: 'Wire · $15 fee' },
 ] as const satisfies readonly { value: TransferMethod; label: string }[]
 
-type Lookup =
-  | { readonly status: 'idle' }
-  | { readonly status: 'loading' }
-  | { readonly status: 'ok'; readonly name: string }
-
-/** Simulated NGN account-name lookup: deterministic from the digits. */
-const lookupName = (account: string): string =>
-  LOOKUP_NAMES[
-    [...account].reduce((sum, d) => sum + Number(d), 0) % LOOKUP_NAMES.length
-  ]
+/** Saves through the API; resolves to the error, or null once saved. */
+const trySave = async (input: CreateRecipientInput): Promise<unknown> => {
+  try {
+    await saveRecipient(input)
+    return null
+  } catch (error) {
+    return error
+  }
+}
 
 const NigerianRecipientForm = () => {
-  const [bank, setBank] = useState('')
+  const [bankCode, setBankCode] = useState('')
   const [account, setAccount] = useState('')
-  const [lookup, setLookup] = useState<Lookup>({ status: 'idle' })
-  const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  const [saving, setSaving] = useState(false)
+  const banks = useQuery(ngBanksQuery)
+  const canLookup = Boolean(bankCode) && /^\d{10}$/.test(account)
+  const lookup = useQuery({
+    ...ngAccountQuery(bankCode, account),
+    enabled: canLookup,
+    retry: false,
+  })
+  const accountName = canLookup ? lookup.data?.accountName : undefined
 
-  useEffect(() => () => clearTimeout(timer.current), [])
-
-  const resolve = (nextBank: string, nextAccount: string) => {
-    clearTimeout(timer.current)
-    if (!nextBank || !/^\d{10}$/.test(nextAccount)) {
-      setLookup({ status: 'idle' })
-      return
-    }
-    setLookup({ status: 'loading' })
-    timer.current = setTimeout(
-      () => setLookup({ status: 'ok', name: lookupName(nextAccount) }),
-      700,
-    )
-  }
-
-  const save = () => {
-    if (lookup.status !== 'ok') return
-    saveRecipient({
-      id: `r${Date.now()}`,
+  const save = async () => {
+    if (!accountName || !lookup.data || saving) return
+    setSaving(true)
+    const error = await trySave({
       country: 'NG',
-      name: lookup.name.trim(),
-      bank: bank.trim(),
-      acct: account,
+      nickname: nicknameFor(accountName),
+      accountHolderName: accountName,
+      bankName: lookup.data.bankName,
+      bankCode: lookup.data.bankCode,
+      accountNumber: lookup.data.accountNumber,
     })
+    setSaving(false)
+    if (error) notify(errorMessage(error))
   }
 
   return (
@@ -63,15 +62,21 @@ const NigerianRecipientForm = () => {
       <Field id="fb" label="Bank">
         <Select
           id="fb"
-          value={bank}
-          onChange={(e) => {
-            setBank(e.currentTarget.value)
-            resolve(e.currentTarget.value, account)
-          }}
+          value={bankCode}
+          disabled={!banks.data}
+          onChange={(e) => setBankCode(e.currentTarget.value)}
         >
-          <option value="">Choose a bank</option>
-          {NG_BANKS.map((b) => (
-            <option key={b}>{b}</option>
+          <option value="">
+            {banks.data
+              ? 'Choose a bank'
+              : banks.isError
+                ? 'Couldn’t load banks'
+                : 'Loading banks…'}
+          </option>
+          {banks.data?.map((b) => (
+            <option key={b.code} value={b.code}>
+              {b.name}
+            </option>
           ))}
         </Select>
       </Field>
@@ -84,28 +89,39 @@ const NigerianRecipientForm = () => {
           autoComplete="off"
           placeholder="10 digits"
           value={account}
-          onChange={(e) => {
-            const digits = digitsOnly(e.currentTarget.value)
-            setAccount(digits)
-            resolve(bank, digits)
-          }}
+          onChange={(e) => setAccount(digitsOnly(e.currentTarget.value))}
         />
       </Field>
       <div>
-        {lookup.status === 'loading' ? (
+        {canLookup && lookup.isFetching ? (
           <Hint>Checking the account name…</Hint>
         ) : null}
-        {lookup.status === 'ok' ? (
+        {accountName ? (
           <p className="mx-0.5 mt-2.5 mb-0 flex items-center gap-1.5 text-[14px] font-semibold text-gn">
             <Icon name="check" className="size-4" strokeWidth={2.4} />
-            {lookup.name}
+            {accountName}
           </p>
         ) : null}
-        {lookup.status === 'idle' && account.length === 10 && !bank ? (
+        {canLookup && lookup.isError && !lookup.isFetching ? (
+          <ErrorText className="mx-0.5 mt-2.5 mb-0">
+            {errorMessage(lookup.error)}
+          </ErrorText>
+        ) : null}
+        {account.length === 10 && !bankCode ? (
           <Hint>Choose the bank to check this account.</Hint>
         ) : null}
       </div>
-      <SheetFooter onClick={save} disabled={lookup.status !== 'ok'}>
+      {banks.isError ? (
+        <ErrorText className="mx-0.5 mt-2.5 mb-0">
+          {errorMessage(banks.error)}
+        </ErrorText>
+      ) : null}
+      <SheetFooter
+        onClick={() => void save()}
+        disabled={!accountName}
+        busy={saving}
+        busyLabel="Saving recipient…"
+      >
         Save recipient
       </SheetFooter>
     </>
@@ -123,13 +139,15 @@ const UsRecipientForm = () => {
   })
   const [method, setMethod] = useState<TransferMethod>('ACH')
   const [errors, setErrors] = useState<Partial<Record<UsField, string>>>({})
+  const [saving, setSaving] = useState(false)
 
   const edit = (field: UsField, value: string) => {
     setValues((v) => ({ ...v, [field]: value }))
     setErrors((e) => ({ ...e, [field]: '' }))
   }
 
-  const save = () => {
+  const save = async () => {
+    if (saving) return
     const checks: [UsField, boolean, string][] = [
       [
         'name',
@@ -154,15 +172,35 @@ const UsRecipientForm = () => {
       ),
     )
     if (!checks.every(([, ok]) => ok)) return
-    saveRecipient({
-      id: `r${Date.now()}`,
+    const name = values.name.trim()
+    const routing = { routingNumber: values.routing }
+    setSaving(true)
+    const error = await trySave({
       country: 'US',
-      name: values.name.trim(),
-      bank: values.bank.trim(),
-      acct: values.account,
-      routing: values.routing,
-      method,
+      nickname: nicknameFor(name),
+      accountHolderName: name,
+      holderType: 'individual',
+      bankName: values.bank.trim(),
+      accountNumber: values.account,
+      // The form has no account-type choice; checking is the common case.
+      ...(method === 'ACH'
+        ? { ach: { ...routing, accountType: 'checking' } }
+        : { wire: routing }),
     })
+    setSaving(false)
+    if (!error) return
+    const fields = validationErrors(error)
+    const mapped: Partial<Record<UsField, string>> = {
+      name: fields.accountHolderName,
+      bank: fields.bankName,
+      account: fields.accountNumber,
+      routing: fields.ach ?? fields.wire,
+    }
+    setErrors(mapped)
+    // Anything the form has no field for (e.g. wire address and email).
+    const shown = Object.values(mapped).some(Boolean)
+    const other = fields.address ?? fields.email ?? fields.nickname
+    if (other || !shown) notify(other ?? errorMessage(error))
   }
 
   return (
@@ -235,7 +273,13 @@ const UsRecipientForm = () => {
           ? 'ACH arrives in 1 to 3 business days.'
           : 'Wires arrive the same business day.'}
       </Hint>
-      <SheetFooter onClick={save}>Save recipient</SheetFooter>
+      <SheetFooter
+        onClick={() => void save()}
+        busy={saving}
+        busyLabel="Saving recipient…"
+      >
+        Save recipient
+      </SheetFooter>
     </>
   )
 }

@@ -8,6 +8,7 @@ import { Icon } from '#/components/ui/icon'
 import { Spinner } from '#/components/ui/spinner'
 import { ErrorText, Label } from '#/components/ui/typography'
 import { requestSignInCode } from '#/lib/auth'
+import { errorMessage } from '#/lib/http-client'
 import { isValidEmail } from '#/lib/validation'
 
 type EmailStepProps = {
@@ -32,10 +33,13 @@ export const EmailStep = ({ initialEmail, onCodeSent }: EmailStepProps) => {
       return setError('That doesn’t look like an email address.')
     setBusy(true)
     try {
-      await requestSignInCode()
+      await requestSignInCode(value)
       onCodeSent(value)
-    } catch {
-      setError('We couldn’t send a code just now. Try again.')
+    } catch (cause) {
+      // Server messages (rate limit, bad email) are written for people.
+      setError(
+        errorMessage(cause, 'We couldn’t send a code just now. Try again.'),
+      )
       setBusy(false)
     }
   }

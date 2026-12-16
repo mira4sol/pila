@@ -4,7 +4,8 @@ import { PANEL_CLASS } from '#/components/ui/card'
 import { Spinner } from '#/components/ui/spinner'
 import { SummaryList } from '#/components/ui/summary-list'
 import { ErrorText } from '#/components/ui/typography'
-import { assetAmount, usdValue } from '#/lib/assets'
+import { useUsdValue } from '#/hooks/use-rates'
+import { assetAmount } from '#/lib/assets'
 import { cn } from '#/lib/cn'
 import { MINUTE, shorten, usd } from '#/lib/format'
 import { retryInvoiceRead } from '#/stores/actions'
@@ -24,52 +25,58 @@ const InvoiceDetails = ({
 }: {
   readonly meta: InvoiceMeta
   readonly error: string
-}) => (
-  <div className={cn(PANEL_CLASS, 'mt-3 px-4 py-3.5')}>
-    <div className="flex items-center gap-3">
-      <AssetIcon asset={meta.asset} />
-      <span>
-        {meta.amount != null ? (
-          <>
-            <b className="block text-[22px] font-bold tracking-[-.02em]">
-              {assetAmount(meta.amount, meta.asset)}
-            </b>
-            <small className="text-[13px] text-mu">
-              ≈ {usd(usdValue(meta.amount, meta.asset))}
-            </small>
-          </>
-        ) : (
-          <>
-            <b className="block text-[22px] font-bold tracking-[-.02em]">
-              {meta.asset}
-            </b>
-            <small className="text-[13px] text-mu">
-              No amount set. You choose it next.
-            </small>
-          </>
-        )}
-      </span>
+}) => {
+  const usdValue = useUsdValue()
+  return (
+    <div className={cn(PANEL_CLASS, 'mt-3 px-4 py-3.5')}>
+      <div className="flex items-center gap-3">
+        <AssetIcon asset={meta.asset} />
+        <span>
+          {meta.amount != null ? (
+            <>
+              <b className="block text-[22px] font-bold tracking-[-.02em]">
+                {assetAmount(meta.amount, meta.asset)}
+              </b>
+              <small className="text-[13px] text-mu">
+                ≈ {usd(usdValue(meta.amount, meta.asset))}
+              </small>
+            </>
+          ) : (
+            <>
+              <b className="block text-[22px] font-bold tracking-[-.02em]">
+                {meta.asset}
+              </b>
+              <small className="text-[13px] text-mu">
+                No amount set. You choose it next.
+              </small>
+            </>
+          )}
+        </span>
+      </div>
+      <SummaryList
+        plain
+        rows={[
+          ['For', meta.description || 'No description'],
+          meta.payee
+            ? [
+                'Pays node',
+                <span key="payee" className="font-mono">
+                  {shorten(meta.payee, 8, 6)}
+                </span>,
+              ]
+            : null,
+          [
+            'Expires',
+            meta.expiresAt === null ? 'No expiry' : expiresText(meta.expiresAt),
+          ],
+        ]}
+      />
+      {error ? (
+        <ErrorText className="mx-0.5 mt-2.5 mb-0">{error}</ErrorText>
+      ) : null}
     </div>
-    <SummaryList
-      plain
-      rows={[
-        ['For', meta.description || 'No description'],
-        meta.payee
-          ? [
-              'Pays node',
-              <span key="payee" className="font-mono">
-                {shorten(meta.payee, 8, 6)}
-              </span>,
-            ]
-          : null,
-        ['Expires', expiresText(meta.expiresAt)],
-      ]}
-    />
-    {error ? (
-      <ErrorText className="mx-0.5 mt-2.5 mb-0">{error}</ErrorText>
-    ) : null}
-  </div>
-)
+  )
+}
 
 /** Result of reading a pasted Fiber invoice (`#pinv`). */
 export const ParsedInvoicePanel = () => {

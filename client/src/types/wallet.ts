@@ -2,9 +2,8 @@ export type AssetSymbol = 'sUSD' | 'rUSD' | 'cWBTC' | 'CKB'
 
 export type AssetInfo = {
   readonly full: string
-  readonly price: number
+  /** Decimal places shown and accepted when typing amounts. */
   readonly decimals: number
-  readonly change: number
 }
 
 export type DisplayCurrency = 'USD' | 'NGN'
@@ -57,14 +56,13 @@ export type Transaction = {
   readonly fee: number
   readonly ts: number
   readonly status: TxStatus
-  readonly elapsed: number
-  readonly total: number
+  /** When the server last confirmed this status. */
   readonly checkedAt: number
-  readonly willFail: boolean
   readonly party: string
   readonly stages: readonly string[]
   readonly stage: number
   readonly expiresAt?: number
+  /** Payment link id of a deposit invoice. */
   readonly sessionId?: string
   readonly payout?: BankPayout
 }
@@ -72,10 +70,14 @@ export type Transaction = {
 export type InvoiceMeta = {
   readonly asset: AssetSymbol
   readonly amount: number | null
+  /** The invoice amount exactly as the API wrote it. */
+  readonly amountText: string | null
+  /** Most the network fee can be; 0 for another Pila user's invoice. */
+  readonly fee: number
   readonly description: string
   readonly payee: string
-  readonly expiresAt: number
-  readonly own?: boolean
+  readonly expiresAt: number | null
+  readonly own: boolean
 }
 
 export type User = {

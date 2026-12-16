@@ -20,10 +20,10 @@ import {
 } from '#/components/sheet/views/withdraw-destination'
 import { WithdrawPickView } from '#/components/sheet/views/withdraw-pick'
 import { WithdrawReviewView } from '#/components/sheet/views/withdraw-review'
+import { useTransaction } from '#/hooks/use-activity'
 import { isIncoming } from '#/lib/transactions'
 import { useFlowStore } from '#/stores/flow-store'
 import { useUiStore } from '#/stores/ui-store'
-import { useWalletStore } from '#/stores/wallet-store'
 
 type SheetScreen = {
   readonly title: string
@@ -38,7 +38,7 @@ const EMPTY: SheetScreen = { title: 'Sheet', body: null }
 export const useSheetScreen = (): SheetScreen => {
   const view = useUiStore((s) => s.sheet.view)
   const txId = useUiStore((s) => s.sheet.txId)
-  const tx = useWalletStore((s) => s.txs.find((t) => t.id === txId))
+  const tx = useTransaction(txId)
   const country = useFlowStore((s) => s.withdraw.country)
 
   switch (view) {

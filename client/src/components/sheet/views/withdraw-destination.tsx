@@ -1,7 +1,6 @@
 import { isValidEmail } from '#/lib/validation'
 import { ContinueFooter } from '#/components/sheet/parts/continue-footer'
 import { ParsedInvoicePanel } from '#/components/sheet/parts/parsed-invoice'
-import { LinkButton } from '#/components/ui/button'
 import { Field, TextArea, TextInput } from '#/components/ui/field'
 import { Icon } from '#/components/ui/icon'
 import {
@@ -9,7 +8,6 @@ import {
   isValidAddress,
   looksLikeInvoice,
 } from '#/lib/withdraw'
-import { applySampleAddress, applySampleInvoice } from '#/stores/actions'
 import { useFlowStore } from '#/stores/flow-store'
 import { useUiStore } from '#/stores/ui-store'
 
@@ -90,9 +88,6 @@ export const WithdrawInvoiceView = () => {
           </button>
         </div>
       </Field>
-      <LinkButton className="mt-1" onClick={applySampleInvoice}>
-        Use a sample invoice
-      </LinkButton>
       <div aria-live="polite">
         <ParsedInvoicePanel />
       </div>
@@ -130,9 +125,6 @@ export const WithdrawAddressView = () => {
           }}
         />
       </Field>
-      <LinkButton className="mt-1" onClick={applySampleAddress}>
-        Use a sample address
-      </LinkButton>
       <ContinueFooter />
     </>
   )

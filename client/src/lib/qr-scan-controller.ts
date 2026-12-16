@@ -1,5 +1,4 @@
 import { PATTERNS } from '#/lib/constants'
-import { createSampleInvoice } from '#/lib/invoice'
 import { getQrDecoder, loadImage } from '#/lib/qr-decoder'
 import type { QrDecoder } from '#/lib/qr-decoder'
 
@@ -20,7 +19,6 @@ type ControllerOptions = {
 const SCAN_INTERVAL_MS = 250
 const WRONG_CODE_COOLDOWN_MS = 1800
 const FOUND_DELAY_MS = 650
-const SAMPLE_DELAY_MS = 900
 
 /**
  * Drives the QR scanner: live camera scanning with a photo fallback.
@@ -175,13 +173,6 @@ export const createQrScanController = ({
         )
         loop()
       }
-    },
-    loadSample: () => {
-      stop()
-      set('read')
-      setTimeout(() => {
-        if (active) handleResult(createSampleInvoice())
-      }, SAMPLE_DELAY_MS)
     },
   }
 }

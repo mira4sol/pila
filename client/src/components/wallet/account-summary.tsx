@@ -1,7 +1,8 @@
 import { Avatar } from '#/components/ui/avatar'
+import { Skeleton } from '#/components/ui/skeleton'
+import { useCurrentUser } from '#/hooks/use-current-user'
 import { cn } from '#/lib/cn'
 import { maskEmail } from '#/lib/format'
-import { useUserStore } from '#/stores/user-store'
 
 /** Avatar, name and partly hidden email of the signed-in user. */
 export const AccountSummary = ({
@@ -9,7 +10,22 @@ export const AccountSummary = ({
 }: {
   readonly className?: string
 }) => {
-  const user = useUserStore((s) => s.user)
+  const user = useCurrentUser()
+  if (!user)
+    return (
+      <div
+        className={cn(
+          'flex items-center gap-3.5 rounded-[18px] border border-ln bg-s2',
+          className,
+        )}
+      >
+        <Skeleton className="size-[52px] flex-none rounded-full" />
+        <span className="flex min-w-0 flex-1 flex-col gap-2">
+          <Skeleton className="h-4 w-32" />
+          <Skeleton className="h-3.5 w-44 max-w-full" />
+        </span>
+      </div>
+    )
   return (
     <div
       className={cn(

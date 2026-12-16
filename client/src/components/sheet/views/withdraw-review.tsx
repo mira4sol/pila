@@ -1,31 +1,29 @@
 import { AssetIcon } from '#/components/assets/asset-icon'
 import { LockedNote } from '#/components/sheet/parts/panels'
-import {
-  feeText,
-  rateRow,
-  receiveText,
-} from '#/components/sheet/parts/withdraw-quote'
+import { feeText, rateRow } from '#/components/sheet/parts/withdraw-quote'
 import { SheetFooter } from '#/components/ui/sheet-footer'
 import { SummaryList } from '#/components/ui/summary-list'
-import { assetAmount, usdValue } from '#/lib/assets'
+import { ErrorText } from '#/components/ui/typography'
+import { useRecipients } from '#/hooks/use-recipients'
+import { useUsdValue } from '#/hooks/use-rates'
+import { useWithdrawQuote } from '#/hooks/use-withdraw-quote'
+import { assetAmount } from '#/lib/assets'
 import { usd } from '#/lib/format'
-import { destinationInfo, withdrawEta, withdrawFee } from '#/lib/withdraw'
+import { destinationInfo, withdrawEta } from '#/lib/withdraw'
 import { confirmWithdraw } from '#/stores/actions'
 import { selectRecipient, useFlowStore } from '#/stores/flow-store'
-import { useWalletStore } from '#/stores/wallet-store'
 
 export const WithdrawReviewView = () => {
   const withdraw = useFlowStore((s) => s.withdraw)
-  const recipients = useWalletStore((s) => s.recipients)
-  const rate = useWalletStore((s) => s.rate)
+  const { recipients } = useRecipients()
+  const usdValue = useUsdValue()
 
   const { asset, dest, parsed } = withdraw
   const amount = parseFloat(withdraw.amount)
   const bank = dest === 'bank'
   const recipient = bank ? selectRecipient(withdraw, recipients) : undefined
-  const fee = withdrawFee(dest, recipient, asset)
+  const quote = useWithdrawQuote(withdraw, recipient)
   const info = destinationInfo(withdraw, recipient)
-  const quote = { dest, recipient, asset, amount, fee, rate }
 
   return (
     <>
@@ -50,14 +48,22 @@ export const WithdrawReviewView = () => {
             ? ['For', parsed.meta.description || 'No description']
             : null,
           recipient ? ['Account', info.value] : null,
-          ['Fee', feeText(fee, asset)],
-          rateRow(recipient, rate),
-          ['They receive', receiveText(quote)],
+          ['Fee', feeText(quote.fee, asset)],
+          rateRow(recipient, quote.rate),
+          ['They receive', quote.receive],
           ['Arrives', withdrawEta(dest, recipient)],
-          ['Total from wallet', assetAmount(amount + fee, asset)],
+          ['Total from wallet', assetAmount(amount + quote.fee, asset)],
         ]}
       />
-      <SheetFooter onClick={confirmWithdraw}>
+      {quote.error ? (
+        <ErrorText className="mx-0.5 mt-2.5 mb-0">{quote.error}</ErrorText>
+      ) : null}
+      <SheetFooter
+        onClick={() => void confirmWithdraw()}
+        disabled={Boolean(quote.error)}
+        busy={withdraw.submitting}
+        busyLabel={bank ? 'Starting withdrawal…' : 'Sending…'}
+      >
         {bank ? 'Confirm withdrawal' : 'Confirm and send'}
       </SheetFooter>
     </>

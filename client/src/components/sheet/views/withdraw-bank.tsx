@@ -1,17 +1,19 @@
 import { ContinueFooter } from '#/components/sheet/parts/continue-footer'
 import { Avatar } from '#/components/ui/avatar'
+import { LinkButton } from '#/components/ui/button'
 import { Icon } from '#/components/ui/icon'
 import { IconButton } from '#/components/ui/icon-button'
 import { SearchField } from '#/components/ui/search-field'
 import { Segmented } from '#/components/ui/segmented'
+import { Spinner } from '#/components/ui/spinner'
 import { Label } from '#/components/ui/typography'
+import { useRecipients } from '#/hooks/use-recipients'
 import { activateOnKey } from '#/lib/a11y'
 import { cn } from '#/lib/cn'
 import { recipientAccountLine } from '#/lib/withdraw'
 import { removeRecipient, selectCountry } from '#/stores/actions'
 import { useFlowStore } from '#/stores/flow-store'
 import { useUiStore } from '#/stores/ui-store'
-import { useWalletStore } from '#/stores/wallet-store'
 import type { Country, Recipient } from '#/types/wallet'
 
 const COUNTRY_OPTIONS = [
@@ -72,7 +74,7 @@ const RecipientList = () => {
   const selectedId = useFlowStore((s) => s.withdraw.recipientId)
   const query = useFlowStore((s) => s.withdraw.recipientQuery)
   const patch = useFlowStore((s) => s.patchWithdraw)
-  const recipients = useWalletStore((s) => s.recipients)
+  const { recipients, isLoading, isError, retry } = useRecipients()
   const forCountry = recipients.filter((r) => r.country === country)
   const q = query.trim().toLowerCase()
   const matches = q
@@ -83,6 +85,26 @@ const RecipientList = () => {
           .includes(q),
       )
     : forCountry
+
+  if (isLoading)
+    return (
+      <div
+        role="status"
+        className={cn(EMPTY_BOX, 'flex items-center justify-center gap-2')}
+      >
+        <Spinner size="sm" className="text-ac" />
+        Loading your recipients…
+      </div>
+    )
+  if (isError)
+    return (
+      <div role="alert" className={EMPTY_BOX}>
+        We couldn’t load your recipients.{' '}
+        <LinkButton className="m-0" onClick={retry}>
+          Try again
+        </LinkButton>
+      </div>
+    )
 
   return (
     <>

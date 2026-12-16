@@ -1,0 +1,165 @@
+import { queryOptions } from '@tanstack/react-query'
+import type { QueryKey } from '@tanstack/react-query'
+import { isLiveDeposit, isLiveOfframp, isLiveTransfer } from '#/lib/activity'
+import {
+  listNgBanks,
+  resolveNgAccount,
+} from '#/lib/http_requests/banks.request'
+import { getDeposit, listDeposits } from '#/lib/http_requests/deposits.request'
+import {
+  getOfframp,
+  listOfframps,
+  quoteOfframp,
+} from '#/lib/http_requests/offramps.request'
+import { getRates } from '#/lib/http_requests/prices.request'
+import { listRecipients } from '#/lib/http_requests/recipients.request'
+import {
+  getTransfer,
+  listTransfers,
+} from '#/lib/http_requests/transfers.request'
+import { getMe } from '#/lib/http_requests/users.request'
+import { getWalletTotal } from '#/lib/http_requests/wallet.request'
+import { queryClient } from '#/lib/query-client'
+import type { OfframpInput } from '#/types/api'
+
+/** Newest items fetched per activity source. */
+export const ACTIVITY_LIMIT = 100
+
+/** While something is in flight, check often; otherwise now and then. */
+const LIVE_POLL_MS = 4_000
+const IDLE_POLL_MS = 30_000
+/** A transaction open in the sheet is watched more closely. */
+const DETAIL_POLL_MS = 2_500
+
+const ACTIVITY_KEY = ['activity'] as const
+const WALLET_TOTAL_KEY = ['wallet', 'total'] as const
+
+/** After money moves: balances and every activity list are out of date. */
+export const refreshMoney = async (): Promise<void> => {
+  await Promise.all([
+    queryClient.invalidateQueries({ queryKey: ACTIVITY_KEY }),
+    queryClient.invalidateQueries({ queryKey: WALLET_TOTAL_KEY }),
+  ])
+}
+
+/** Fetches one resource and refreshes balances and lists when its status moved. */
+const watchStatus = async <T extends { readonly status: string }>(
+  key: QueryKey,
+  fetch: () => Promise<T>,
+): Promise<T> => {
+  const previous = queryClient.getQueryData<T>(key)
+  const next = await fetch()
+  if (previous && previous.status !== next.status) void refreshMoney()
+  return next
+}
+
+/* ---------- account & prices ---------- */
+
+export const meQuery = queryOptions({
+  queryKey: ['me'],
+  queryFn: getMe,
+  staleTime: 30_000,
+})
+
+export const ratesQuery = queryOptions({
+  queryKey: ['rates'],
+  queryFn: getRates,
+  staleTime: 30_000,
+  refetchInterval: 60_000,
+})
+
+export const walletTotalQuery = queryOptions({
+  queryKey: WALLET_TOTAL_KEY,
+  queryFn: getWalletTotal,
+  refetchInterval: IDLE_POLL_MS,
+})
+
+/* ---------- activity lists ---------- */
+
+export const depositsQuery = queryOptions({
+  queryKey: [...ACTIVITY_KEY, 'deposits'],
+  queryFn: () => listDeposits({ limit: ACTIVITY_LIMIT }),
+  refetchInterval: (query) =>
+    query.state.data?.some(isLiveDeposit) ? LIVE_POLL_MS : IDLE_POLL_MS,
+})
+
+export const transfersQuery = queryOptions({
+  queryKey: [...ACTIVITY_KEY, 'transfers'],
+  queryFn: () => listTransfers({ limit: ACTIVITY_LIMIT }),
+  refetchInterval: (query) =>
+    query.state.data?.some(isLiveTransfer) ? LIVE_POLL_MS : IDLE_POLL_MS,
+})
+
+export const offrampsQuery = queryOptions({
+  queryKey: [...ACTIVITY_KEY, 'offramps'],
+  queryFn: () => listOfframps({ limit: ACTIVITY_LIMIT }),
+  refetchInterval: (query) =>
+    query.state.data?.some(isLiveOfframp) ? LIVE_POLL_MS : IDLE_POLL_MS,
+})
+
+/* ---------- single transactions ---------- */
+
+export const depositQuery = (id: string) => {
+  const queryKey = ['deposit', id] as const
+  return queryOptions({
+    queryKey,
+    queryFn: () => watchStatus(queryKey, () => getDeposit(id)),
+    refetchInterval: (query) =>
+      query.state.data && isLiveDeposit(query.state.data)
+        ? DETAIL_POLL_MS
+        : false,
+  })
+}
+
+export const transferQuery = (id: string) => {
+  const queryKey = ['transfer', id] as const
+  return queryOptions({
+    queryKey,
+    queryFn: () => watchStatus(queryKey, () => getTransfer(id)),
+    refetchInterval: (query) =>
+      query.state.data && isLiveTransfer(query.state.data)
+        ? DETAIL_POLL_MS
+        : false,
+  })
+}
+
+export const offrampQuery = (id: string) => {
+  const queryKey = ['offramp', id] as const
+  return queryOptions({
+    queryKey,
+    queryFn: () => watchStatus(queryKey, () => getOfframp(id)),
+    refetchInterval: (query) =>
+      query.state.data && isLiveOfframp(query.state.data)
+        ? DETAIL_POLL_MS
+        : false,
+  })
+}
+
+/* ---------- recipients & banks ---------- */
+
+export const recipientsQuery = queryOptions({
+  queryKey: ['recipients'],
+  queryFn: () => listRecipients(),
+})
+
+export const ngBanksQuery = queryOptions({
+  queryKey: ['banks', 'ng'],
+  queryFn: listNgBanks,
+  staleTime: 6 * 60 * 60_000,
+})
+
+export const ngAccountQuery = (bankCode: string, accountNumber: string) =>
+  queryOptions({
+    queryKey: ['banks', 'ng', 'resolve', bankCode, accountNumber],
+    queryFn: ({ signal }) => resolveNgAccount(bankCode, accountNumber, signal),
+    staleTime: Infinity,
+  })
+
+/* ---------- bank withdrawal quote ---------- */
+
+export const offrampQuoteQuery = (input: OfframpInput) =>
+  queryOptions({
+    queryKey: ['offramp-quote', input],
+    queryFn: ({ signal }) => quoteOfframp(input, signal),
+    staleTime: 20_000,
+  })

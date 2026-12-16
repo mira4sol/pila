@@ -2,24 +2,27 @@ import { AssetGlyph, AssetIcon } from '#/components/assets/asset-icon'
 import { Button } from '#/components/ui/button'
 import { Icon } from '#/components/ui/icon'
 import { ROW_SUB, ROW_TITLE } from '#/components/ui/list-row'
+import { LoadError } from '#/components/ui/load-error'
+import { AssetRowsSkeleton } from '#/components/ui/row-skeletons'
+import { useBalances } from '#/hooks/use-balances'
 import { useMoney } from '#/hooks/use-money'
-import {
-  ASSETS,
-  ASSET_ORDER,
-  formatAsset,
-  hasAnyAsset,
-  usdValue,
-} from '#/lib/assets'
+import { useRates, useUsdValue } from '#/hooks/use-rates'
+import { ASSETS, ASSET_ORDER, formatAsset, hasAnyAsset } from '#/lib/assets'
 import { cn } from '#/lib/cn'
 import { openDeposit } from '#/stores/actions'
-import { useWalletStore } from '#/stores/wallet-store'
 import type { AssetSymbol } from '#/types/wallet'
 
-const AssetRow = ({ asset }: { readonly asset: AssetSymbol }) => {
-  const balance = useWalletStore((s) => s.balances[asset])
+type AssetRowProps = {
+  readonly asset: AssetSymbol
+  readonly balance: number
+}
+
+const AssetRow = ({ asset, balance }: AssetRowProps) => {
   const money = useMoney()
+  const usdValue = useUsdValue()
+  const change = useRates()?.changes[asset] ?? null
   const info = ASSETS[asset]
-  const up = info.change >= 0
+  const up = change !== null && change >= 0
   return (
     <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3.5 rounded-[14px] px-3.5 py-3 hover:bg-s2">
       <AssetIcon asset={asset} />
@@ -30,11 +33,16 @@ const AssetRow = ({ asset }: { readonly asset: AssetSymbol }) => {
       <span className="text-right">
         <b className={ROW_TITLE}>{money(usdValue(balance, asset))}</b>
         <small className={ROW_SUB}>
-          {formatAsset(balance, asset)} {asset} ·{' '}
-          <span className={up ? 'text-gn' : 'text-rd'}>
-            {up ? '+' : ''}
-            {info.change.toFixed(2)}%
-          </span>
+          {formatAsset(balance, asset)} {asset}
+          {change === null ? null : (
+            <>
+              {' · '}
+              <span className={up ? 'text-gn' : 'text-rd'}>
+                {up ? '+' : ''}
+                {change.toFixed(2)}%
+              </span>
+            </>
+          )}
         </small>
       </span>
     </div>
@@ -110,12 +118,20 @@ const EmptyAssets = () => (
 
 /** Asset balances, or an illustrated empty state when the wallet is empty. */
 export const AssetList = () => {
-  const hasAssets = useWalletStore((s) => hasAnyAsset(s.balances))
-  if (!hasAssets) return <EmptyAssets />
+  const { balances, isLoading, isError, retry } = useBalances()
+  if (isLoading)
+    return (
+      <AssetRowsSkeleton count={ASSET_ORDER.length} label="Loading balances" />
+    )
+  if (isError || !balances)
+    return (
+      <LoadError message="We couldn’t load your balances." onRetry={retry} />
+    )
+  if (!hasAnyAsset(balances)) return <EmptyAssets />
   return (
     <>
       {ASSET_ORDER.map((asset) => (
-        <AssetRow key={asset} asset={asset} />
+        <AssetRow key={asset} asset={asset} balance={balances[asset]} />
       ))}
     </>
   )

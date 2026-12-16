@@ -1,14 +1,14 @@
 import { AssetList } from '#/components/assets/asset-list'
 import { Card } from '#/components/ui/card'
 import { Lead } from '#/components/ui/typography'
+import { useBalances } from '#/hooks/use-balances'
 import { useTotalBalance } from '#/hooks/use-total-balance'
 import { hasAnyAsset } from '#/lib/assets'
-import { useWalletStore } from '#/stores/wallet-store'
 
 export const AssetsView = () => {
-  const hasAssets = useWalletStore((s) => hasAnyAsset(s.balances))
+  const { balances } = useBalances()
   const total = useTotalBalance()
-  if (!hasAssets) return <AssetList />
+  if (!balances || !total || !hasAnyAsset(balances)) return <AssetList />
   return (
     <>
       <Lead>Total {total}</Lead>

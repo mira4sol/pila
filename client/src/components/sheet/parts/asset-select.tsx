@@ -3,8 +3,8 @@ import { AssetIcon } from '#/components/assets/asset-icon'
 import { Icon } from '#/components/ui/icon'
 import { ASSET_ORDER, formatAsset } from '#/lib/assets'
 import { cn } from '#/lib/cn'
+import { useBalances } from '#/hooks/use-balances'
 import { useUiStore } from '#/stores/ui-store'
-import { useWalletStore } from '#/stores/wallet-store'
 import type { AssetSymbol } from '#/types/wallet'
 
 type AssetSelectProps = {
@@ -16,7 +16,7 @@ type AssetSelectProps = {
 export const AssetSelect = ({ value, onChange }: AssetSelectProps) => {
   const open = useUiStore((s) => s.assetMenuOpen)
   const setOpen = useUiStore((s) => s.setAssetMenuOpen)
-  const balances = useWalletStore((s) => s.balances)
+  const { balances } = useBalances()
   const root = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -68,7 +68,8 @@ export const AssetSelect = ({ value, onChange }: AssetSelectProps) => {
               <span>
                 <b>{asset}</b>
                 <small className="text-[13px] text-mu">
-                  {formatAsset(balances[asset], asset)} available
+                  {balances ? formatAsset(balances[asset], asset) : '—'}{' '}
+                  available
                 </small>
               </span>
               {selected ? <Icon name="check" /> : null}

@@ -1,17 +1,19 @@
 import type { SummaryRow } from '#/components/ui/summary-list'
-import { ASSETS, assetAmount } from '#/lib/assets'
-import { formatNumber, ngn, usd } from '#/lib/format'
+import { assetAmount } from '#/lib/assets'
+import { formatNumber } from '#/lib/format'
 import { withdrawEta } from '#/lib/withdraw'
 import type { WithdrawDestination } from '#/lib/withdraw'
 import type { AssetSymbol, Recipient } from '#/types/wallet'
 
-type QuoteInput = {
+type QuoteRowsInput = {
   readonly dest: WithdrawDestination | null
   readonly recipient: Recipient | undefined
   readonly asset: AssetSymbol
-  readonly amount: number
   readonly fee: number
-  readonly rate: number
+  /** Naira per dollar; null when unknown. */
+  readonly rate: number | null
+  /** What the receiver gets, already formatted. */
+  readonly receive: string
 }
 
 export const feeText = (fee: number, asset: AssetSymbol): string =>
@@ -20,28 +22,16 @@ export const feeText = (fee: number, asset: AssetSymbol): string =>
 /** Rate row (NGN payouts only). */
 export const rateRow = (
   recipient: Recipient | undefined,
-  rate: number,
+  rate: number | null,
 ): SummaryRow | null =>
   recipient?.country === 'NG'
-    ? ['Rate', `$1 = ₦${formatNumber(rate, 2)}`]
+    ? ['Rate', rate === null ? '—' : `$1 = ₦${formatNumber(rate, 2)}`]
     : null
 
-/** What the receiver gets, in their currency. */
-export const receiveText = ({
-  recipient,
-  asset,
-  amount,
-  rate,
-}: QuoteInput): string => {
-  const usdAmount = amount * ASSETS[asset].price
-  if (!recipient) return assetAmount(amount, asset)
-  return recipient.country === 'NG' ? ngn(usdAmount * rate) : usd(usdAmount)
-}
-
 /** Fee, rate, receive and arrival rows shared by the amount and review steps. */
-export const quoteRows = (input: QuoteInput): (SummaryRow | null)[] => [
+export const quoteRows = (input: QuoteRowsInput): (SummaryRow | null)[] => [
   ['Fee', feeText(input.fee, input.asset)],
   rateRow(input.recipient, input.rate),
-  ['They receive', receiveText(input)],
+  ['They receive', input.receive],
   ['Arrives', withdrawEta(input.dest, input.recipient)],
 ]

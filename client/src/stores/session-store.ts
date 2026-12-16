@@ -1,38 +1,30 @@
 import { create } from 'zustand'
-import { createJSONStorage, persist } from 'zustand/middleware'
-import { SAMPLE_USER } from '#/lib/seed'
+import { clearAuthToken, getAuthToken, saveAuthToken } from '#/lib/auth-token'
 
 type SessionState = {
-  /** Signed-in email, or null when signed out. */
-  email: string | null
-  /** Emails that have signed in before, to greet returning users. */
-  knownEmails: string[]
-  signIn: (email: string) => void
+  /** The access token, or null when signed out. Mirrors the auth cookie. */
+  token: string | null
+  signIn: (token: string, expiresInSeconds: number) => void
   signOut: () => void
 }
 
-/** The auth session, kept in localStorage so a reload stays signed in. */
-export const useSessionStore = create<SessionState>()(
-  persist(
-    (set) => ({
-      email: null,
-      knownEmails: [SAMPLE_USER.email],
-      signIn: (email) =>
-        set((s) => ({
-          email,
-          knownEmails: s.knownEmails.includes(email)
-            ? s.knownEmails
-            : [...s.knownEmails, email],
-        })),
-      signOut: () => set({ email: null }),
-    }),
-    {
-      name: 'pila-session',
-      storage: createJSONStorage(() => localStorage),
-    },
-  ),
-)
+/** The auth session. The cookie is the source of truth, so a reload stays signed in until the token expires. */
+export const useSessionStore = create<SessionState>()((set) => ({
+  token: getAuthToken(),
+  signIn: (token, expiresInSeconds) => {
+    saveAuthToken(token, expiresInSeconds)
+    set({ token })
+  },
+  signOut: () => {
+    clearAuthToken()
+    set({ token: null })
+  },
+}))
 
-/** For route guards and actions outside React. */
-export const isSignedIn = (): boolean =>
-  useSessionStore.getState().email !== null
+/** For route guards and actions outside React. An expired cookie is gone, so this also catches expiry. */
+export const isSignedIn = (): boolean => {
+  const token = getAuthToken()
+  if (useSessionStore.getState().token !== token)
+    useSessionStore.setState({ token })
+  return token !== null
+}

@@ -1,9 +1,12 @@
 import { create } from 'zustand'
+import { fromApiAsset, toNumber } from '#/lib/api-assets'
 import { assetAmount } from '#/lib/assets'
-import { decodeInvoice } from '#/lib/invoice'
+import { ApiError } from '#/lib/http-client'
+import { previewInvoice } from '#/lib/http_requests/transfers.request'
+import { readBalances } from '#/lib/wallet-data'
 import { looksLikeInvoice } from '#/lib/withdraw'
 import type { WithdrawDestination } from '#/lib/withdraw'
-import { useWalletStore } from '#/stores/wallet-store'
+import type { InvoicePreview } from '#/types/api'
 import type {
   AssetSymbol,
   Country,
@@ -39,6 +42,8 @@ export type WithdrawFlow = {
   /** The invoice sets the amount too. */
   readonly fixed: boolean
   readonly errors: Partial<Record<DestinationField, string>>
+  /** The withdrawal request is on its way to the server. */
+  readonly submitting: boolean
 }
 
 export type DepositMethod = 'inv' | 'l1'
@@ -47,9 +52,9 @@ export type DepositFlow = {
   readonly method: DepositMethod
   readonly asset: AssetSymbol
   readonly amount: string
-  readonly checkedAt: number
   readonly busy: boolean
-  readonly createFailed: boolean
+  /** Why the last attempt to create the invoice failed, or ''. */
+  readonly createError: string
   readonly invoice: string
   readonly sessionId: string
   readonly expiresAt: number
@@ -71,15 +76,15 @@ const newWithdraw = (): WithdrawFlow => ({
   locked: false,
   fixed: false,
   errors: {},
+  submitting: false,
 })
 
 const newDeposit = (asset: AssetSymbol = 'sUSD'): DepositFlow => ({
   method: 'inv',
   asset,
   amount: '',
-  checkedAt: Date.now(),
   busy: false,
-  createFailed: false,
+  createError: '',
   invoice: '',
   sessionId: '',
   expiresAt: 0,
@@ -96,36 +101,79 @@ type FlowState = {
   editDestination: (field: 'email' | 'address', value: string) => void
   /** Typing in the invoice field: debounce a read of the invoice. */
   setInvoiceInput: (value: string) => void
-  /** Read (decode) the current invoice; `fast` mirrors a paste or scan. */
-  parseInvoice: (fast: boolean) => void
+  /** Read (decode) the current invoice through the API. */
+  parseInvoice: () => void
   /** Fresh deposit flow; keeps the last asset unless one is given. */
   resetDeposit: (asset?: AssetSymbol) => void
   patchDeposit: (patch: Partial<DepositFlow>) => void
 }
 
 let parseTimer: ReturnType<typeof setTimeout> | undefined
+let parseRequest: AbortController | undefined
 
-const readInvoice = (invoice: string): ParsedInvoice => {
-  const wallet = useWalletStore.getState()
-  if (wallet.consumeFailNext()) return { status: 'fail', invoice }
-  const meta = decodeInvoice(invoice, wallet.txs)
-  const balance = wallet.balances[meta.asset]
-  let error = ''
-  if (meta.own)
-    error =
-      'This is one of your own invoices. Share it with the person paying you instead.'
-  else if (meta.expiresAt <= Date.now())
-    error = 'This invoice has expired. Ask for a new one.'
-  else if (meta.amount != null && meta.amount > balance + 1e-12)
-    error = `This invoice asks for ${assetAmount(meta.amount, meta.asset)}, but you have ${assetAmount(balance, meta.asset)}.`
-  return { status: 'ok', invoice, meta, error }
+type InvoiceRead =
+  | { readonly kind: 'parsed'; readonly parsed: ParsedInvoice }
+  /** Not a payable Fiber invoice at all: shown on the field. */
+  | { readonly kind: 'invalid'; readonly message: string }
+
+const toMeta = (preview: InvoicePreview, asset: AssetSymbol): InvoiceMeta => ({
+  asset,
+  amount: toNumber(preview.amount),
+  amountText: preview.amount,
+  fee: toNumber(preview.maxFee) ?? 0,
+  description: preview.description ?? '',
+  payee: preview.payeePubkey ?? '',
+  expiresAt: preview.expiresAt ? Date.parse(preview.expiresAt) : null,
+  own: preview.own,
+})
+
+/** What stops this user paying, beyond the server's own checks: their balance. */
+const balanceProblem = (meta: InvoiceMeta): string => {
+  const balance = readBalances()?.[meta.asset]
+  if (balance === undefined || meta.amount == null) return ''
+  if (meta.amount > balance + 1e-12)
+    return `This invoice asks for ${assetAmount(meta.amount, meta.asset)}, but you have ${assetAmount(balance, meta.asset)}.`
+  if (meta.amount + meta.fee > balance + 1e-12)
+    return `This invoice needs ${assetAmount(meta.amount, meta.asset)} plus up to ${assetAmount(meta.fee, meta.asset)} in network fees, but you have ${assetAmount(balance, meta.asset)}.`
+  return ''
+}
+
+const readInvoice = async (
+  invoice: string,
+  signal: AbortSignal,
+): Promise<InvoiceRead> => {
+  try {
+    const preview = await previewInvoice(invoice, signal)
+    if (preview.asset === null)
+      return {
+        kind: 'invalid',
+        message: preview.problem ?? 'Pila does not support this token.',
+      }
+    const meta = toMeta(preview, fromApiAsset(preview.asset))
+    const error = preview.problem ?? balanceProblem(meta)
+    return { kind: 'parsed', parsed: { status: 'ok', invoice, meta, error } }
+  } catch (error) {
+    // The server read it and said no (unparseable, wrong format): a field error.
+    if (
+      error instanceof ApiError &&
+      error.status >= 400 &&
+      error.status < 500 &&
+      error.status !== 429
+    )
+      return { kind: 'invalid', message: error.message }
+    return { kind: 'parsed', parsed: { status: 'fail', invoice } }
+  }
 }
 
 export const useFlowStore = create<FlowState>()((set, get) => ({
   withdraw: newWithdraw(),
   deposit: newDeposit(),
 
-  resetWithdraw: () => set({ withdraw: newWithdraw() }),
+  resetWithdraw: () => {
+    clearTimeout(parseTimer)
+    parseRequest?.abort()
+    set({ withdraw: newWithdraw() })
+  },
   patchWithdraw: (patch) =>
     set((s) => ({ withdraw: { ...s.withdraw, ...patch } })),
   setFieldError: (field, message) =>
@@ -156,27 +204,33 @@ export const useFlowStore = create<FlowState>()((set, get) => ({
       },
     }))
     clearTimeout(parseTimer)
-    parseTimer = setTimeout(() => get().parseInvoice(false), 500)
+    parseTimer = setTimeout(() => get().parseInvoice(), 500)
   },
 
-  parseInvoice: (fast) => {
+  parseInvoice: () => {
     clearTimeout(parseTimer)
     const invoice = get().withdraw.invoice.trim()
     const { parsed } = get().withdraw
     if (!looksLikeInvoice(invoice)) {
+      parseRequest?.abort()
       get().patchWithdraw({ parsed: null })
       return
     }
     if (parsed && parsed.invoice === invoice && parsed.status !== 'fail') return
+    parseRequest?.abort()
+    const request = new AbortController()
+    parseRequest = request
     get().patchWithdraw({ parsed: { status: 'loading', invoice } })
-    parseTimer = setTimeout(
-      () => {
-        const current = get().withdraw.parsed
-        if (!current || current.invoice !== invoice) return
-        get().patchWithdraw({ parsed: readInvoice(invoice) })
-      },
-      fast ? 900 : 1200,
-    )
+    void readInvoice(invoice, request.signal).then((result) => {
+      const current = get().withdraw.parsed
+      if (request.signal.aborted || current?.invoice !== invoice) return
+      if (result.kind === 'parsed') {
+        get().patchWithdraw({ parsed: result.parsed })
+        return
+      }
+      get().patchWithdraw({ parsed: null })
+      get().setFieldError('invoice', result.message)
+    })
   },
 
   resetDeposit: (asset) =>
@@ -198,3 +252,9 @@ export const isInvoiceReady = (withdraw: WithdrawFlow): boolean => {
   const p = withdraw.parsed
   return p?.status === 'ok' && p.invoice === withdraw.invoice.trim() && !p.error
 }
+
+/** Network fee for this withdrawal, in its asset: only Fiber invoices carry one. */
+export const withdrawFeeOf = (withdraw: WithdrawFlow): number =>
+  withdraw.dest === 'inv' && withdraw.parsed?.status === 'ok'
+    ? withdraw.parsed.meta.fee
+    : 0

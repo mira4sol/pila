@@ -4,13 +4,16 @@ import { TransactionRow } from '#/components/transactions/transaction-row'
 import { Card } from '#/components/ui/card'
 import { FilterChip } from '#/components/ui/choice-chip'
 import { Icon } from '#/components/ui/icon'
+import { LoadError } from '#/components/ui/load-error'
+import { TransactionRowsSkeleton } from '#/components/ui/row-skeletons'
 import { SearchField } from '#/components/ui/search-field'
+import { Skeleton } from '#/components/ui/skeleton'
+import { useActivity } from '#/hooks/use-activity'
 import { TX_FILTERS, filterTransactions, groupByDay } from '#/lib/transactions'
 import { useUiStore } from '#/stores/ui-store'
-import { useWalletStore } from '#/stores/wallet-store'
 
 const Filters = () => {
-  const txs = useWalletStore((s) => s.txs)
+  const { txs, isLoading } = useActivity()
   const filter = useUiStore((s) => s.txFilter)
   const query = useUiStore((s) => s.txQuery)
   const setFilter = useUiStore((s) => s.setTxFilter)
@@ -26,7 +29,7 @@ const Filters = () => {
           >
             {label}
             <span className="font-medium opacity-70">
-              {txs.filter(test).length}
+              {isLoading ? '–' : txs.filter(test).length}
             </span>
           </FilterChip>
         ))}
@@ -52,10 +55,29 @@ const NoResults = () => (
   </div>
 )
 
+const LoadingGroups = () => (
+  <>
+    <Skeleton className="mx-1 mt-[22px] mb-2 h-[18px] w-20" />
+    <Card className="p-1.5">
+      <TransactionRowsSkeleton count={5} label="Loading transactions" />
+    </Card>
+  </>
+)
+
 const TransactionGroups = () => {
-  const txs = useWalletStore((s) => s.txs)
+  const { txs, isLoading, isError, retry } = useActivity()
   const filter = useUiStore((s) => s.txFilter)
   const query = useUiStore((s) => s.txQuery)
+  if (isLoading) return <LoadingGroups />
+  if (isError)
+    return (
+      <Card className="mt-[22px] p-1.5">
+        <LoadError
+          message="We couldn’t load your transactions."
+          onRetry={retry}
+        />
+      </Card>
+    )
   const groups = groupByDay(filterTransactions(txs, filter, query))
   if (!groups.length) return <NoResults />
   return (

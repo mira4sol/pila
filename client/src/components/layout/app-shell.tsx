@@ -4,6 +4,7 @@ import { Sidebar } from '#/components/layout/sidebar'
 import { Modal } from '#/components/overlays/modal'
 import { QrScanner } from '#/components/overlays/qr-scanner'
 import { Sheet } from '#/components/sheet/sheet'
+import { useActivityWatcher } from '#/hooks/use-activity-watcher'
 import { useEscapeToClose, useLiveTicker } from '#/hooks/use-app-effects'
 import { useUiStore } from '#/stores/ui-store'
 
@@ -11,6 +12,7 @@ import { useUiStore } from '#/stores/ui-store'
 export const AppShell = ({ children }: { readonly children: ReactNode }) => {
   useLiveTicker()
   useEscapeToClose()
+  useActivityWatcher()
   const scannerOpen = useUiStore((s) => s.scannerOpen)
 
   return (

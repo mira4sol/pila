@@ -11,6 +11,7 @@ import {
   verifySignInCode,
 } from '#/lib/auth'
 import { countdown } from '#/lib/format'
+import { ApiError, errorMessage } from '#/lib/http-client'
 import { completeSignIn, notify } from '#/stores/actions'
 import { useNavigate } from '@tanstack/react-router'
 import type { FormEvent } from 'react'
@@ -66,12 +67,12 @@ const ResendRow = ({ email, onResent }: ResendRowProps) => {
   const resend = async () => {
     setBusy(true)
     try {
-      await requestSignInCode()
+      await requestSignInCode(email)
       restart()
       onResent()
       notify(`We sent a new code to ${email}`)
-    } catch {
-      notify('We couldn’t send a new code. Try again.')
+    } catch (error) {
+      notify(errorMessage(error, 'We couldn’t send a new code. Try again.'))
     } finally {
       setBusy(false)
     }
@@ -115,18 +116,25 @@ export const OtpStep = ({ email, onChangeEmail }: OtpStepProps) => {
   const verify = async (value: string) => {
     if (working || value.length !== OTP_LENGTH) return
     setStatus('verifying')
-    const accepted = await verifySignInCode(value).catch(() => false)
-    if (!accepted) {
-      setStatus('error')
-      setCode('')
-      setAttempt((n) => n + 1)
-      return
+    try {
+      const session = await verifySignInCode(email, value)
+      setStatus('success')
+      setTimeout(() => {
+        completeSignIn(session)
+        void navigate({ to: '/', replace: true })
+      }, SUCCESS_PAUSE_MS)
+    } catch (error) {
+      // 401 is a wrong or expired code; anything else (rate limit, network)
+      // isn't the code's fault, so say what happened and keep the digits.
+      if (error instanceof ApiError && error.status === 401) {
+        setStatus('error')
+        setCode('')
+        setAttempt((n) => n + 1)
+        return
+      }
+      setStatus('idle')
+      notify(errorMessage(error))
     }
-    setStatus('success')
-    setTimeout(() => {
-      completeSignIn(email)
-      void navigate({ to: '/', replace: true })
-    }, SUCCESS_PAUSE_MS)
   }
 
   const submit = (e: FormEvent<HTMLFormElement>) => {
@@ -199,11 +207,6 @@ export const OtpStep = ({ email, onChangeEmail }: OtpStepProps) => {
           setAttempt((n) => n + 1)
         }}
       />
-      {/* <p className="mt-6 rounded-[14px] border border-dashed border-ln2 px-4 py-3 text-center text-[12px] leading-normal text-mu2">
-        Demo: any 6-digit code works. Enter{' '}
-        <span className="font-mono text-mu">{DEMO_WRONG_CODE}</span> to see the
-        error state.
-      </p> */}
     </form>
   )
 }

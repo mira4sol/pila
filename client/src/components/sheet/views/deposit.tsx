@@ -1,16 +1,17 @@
 import { AssetIcon } from '#/components/assets/asset-icon'
 import { AmountBox, AmountMeta } from '#/components/sheet/parts/amount-box'
-import { CodeBox, DemoBar, WaitingCard } from '#/components/sheet/parts/panels'
+import { CodeBox, WaitingCard } from '#/components/sheet/parts/panels'
 import { BrandedQr } from '#/components/sheet/parts/qr'
 import { Button } from '#/components/ui/button'
 import { AssetChip } from '#/components/ui/choice-chip'
 import { Icon } from '#/components/ui/icon'
 import { Segmented } from '#/components/ui/segmented'
 import { SheetFooter } from '#/components/ui/sheet-footer'
-import { ErrorText, Hint, Label, Note } from '#/components/ui/typography'
+import { ErrorText, Hint, Label } from '#/components/ui/typography'
+import { useDepositsCheckedAt } from '#/hooks/use-activity'
 import { useDesktopAutofocus } from '#/hooks/use-desktop-autofocus'
-import { ASSETS, ASSET_ORDER, assetAmount, usdValue } from '#/lib/assets'
-import { MY_CKB_ADDRESS } from '#/lib/constants'
+import { useUsdValue } from '#/hooks/use-rates'
+import { ASSETS, ASSET_ORDER, assetAmount } from '#/lib/assets'
 import {
   countdown,
   decimalPlaces,
@@ -22,8 +23,6 @@ import {
   copyDepositInvoice,
   createDepositInvoice,
   sharePaymentLink,
-  simulateDepositPayment,
-  simulateOnChainDeposit,
 } from '#/stores/actions'
 import { useNow } from '#/stores/clock-store'
 import { useFlowStore } from '#/stores/flow-store'
@@ -58,7 +57,7 @@ const WaitDetail = ({
 }: {
   readonly suffix: (now: number) => string
 }) => {
-  const checkedAt = useFlowStore((s) => s.deposit.checkedAt)
+  const checkedAt = useDepositsCheckedAt()
   const now = useNow()
   return <>{`Checked ${timeAgo(checkedAt, now)} · ${suffix(now)}`}</>
 }
@@ -74,7 +73,7 @@ const MethodAndAsset = () => {
         options={METHOD_OPTIONS}
         value={deposit.method}
         disabled={deposit.busy}
-        onChange={(method) => patch({ method, createFailed: false })}
+        onChange={(method) => patch({ method, createError: '' })}
       />
       <Label>Asset</Label>
       <div
@@ -87,7 +86,7 @@ const MethodAndAsset = () => {
             key={asset}
             selected={deposit.asset === asset}
             disabled={deposit.busy}
-            onClick={() => patch({ asset, createFailed: false })}
+            onClick={() => patch({ asset, createError: '' })}
           >
             <AssetIcon asset={asset} className="size-[30px]" />
             {asset}
@@ -98,43 +97,15 @@ const MethodAndAsset = () => {
   )
 }
 
-const OnChainDeposit = ({
-  asset,
-}: {
-  readonly asset: DepositFlow['asset']
-}) => (
-  <>
-    <BrandedQr value={MY_CKB_ADDRESS} asset={asset} />
-    <p className="text-center text-[13px] text-mu">
-      Your CKB Layer 1 deposit address
-    </p>
-    <CodeBox value={MY_CKB_ADDRESS} wrap />
-    <Note>
-      Send only {asset} on CKB Layer 1 to this address. Any amount works. It
-      shows up in your wallet after a few confirmations.
-    </Note>
-    <WaitingCard
-      title="Watching for deposits"
-      detail={<WaitDetail suffix={() => 'needs a few confirmations'} />}
-    />
-    <DemoBar>
-      <Button variant="ghost" onClick={simulateOnChainDeposit}>
-        Simulate an on-chain deposit
-      </Button>
-    </DemoBar>
-  </>
-)
-
 const InvoiceAmountForm = () => {
   const deposit = useFlowStore((s) => s.deposit)
   const patch = useFlowStore((s) => s.patchDeposit)
   const inputRef = useDesktopAutofocus<HTMLInputElement>()
+  const usdValue = useUsdValue()
   const error = depositError(deposit)
   const amount = parseFloat(deposit.amount)
   const valid = !error && amount > 0
-  const createError = deposit.createFailed
-    ? 'We couldn’t create the invoice just now. Try again.'
-    : ''
+  const { createError } = deposit
 
   return (
     <>
@@ -150,7 +121,7 @@ const InvoiceAmountForm = () => {
         onChange={(e) =>
           patch({
             amount: sanitizeAmount(e.currentTarget.value),
-            createFailed: false,
+            createError: '',
           })
         }
         trailing={<span className="font-bold text-mu">{deposit.asset}</span>}
@@ -169,7 +140,7 @@ const InvoiceAmountForm = () => {
         invoice for you to share.
       </Hint>
       <SheetFooter
-        onClick={() => valid && createDepositInvoice()}
+        onClick={() => valid && void createDepositInvoice()}
         disabled={!valid}
         busy={deposit.busy}
         busyLabel="Creating invoice…"
@@ -182,16 +153,12 @@ const InvoiceAmountForm = () => {
 
 /** Deposit step 1: choose method, asset and amount. */
 export const DepositMainView = () => {
+  // Public-address deposits are "Coming soon" (no on-chain support in the API yet).
   const method = useFlowStore((s) => s.deposit.method)
-  const asset = useFlowStore((s) => s.deposit.asset)
   return (
     <>
       <MethodAndAsset />
-      {method === 'l1' ? (
-        <OnChainDeposit asset={asset} />
-      ) : (
-        <InvoiceAmountForm />
-      )}
+      {method === 'inv' ? <InvoiceAmountForm /> : null}
     </>
   )
 }
@@ -199,6 +166,7 @@ export const DepositMainView = () => {
 /** Deposit step 2: the invoice to share, waiting for payment. */
 export const DepositInvoiceView = () => {
   const deposit = useFlowStore((s) => s.deposit)
+  const usdValue = useUsdValue()
   const amount = parseFloat(deposit.amount)
   return (
     <>
@@ -240,11 +208,6 @@ export const DepositInvoiceView = () => {
         This invoice stays in Recent until it is paid or expires. Go back to
         make one for another amount.
       </Hint>
-      <DemoBar>
-        <Button variant="ghost" onClick={simulateDepositPayment}>
-          Simulate a payment
-        </Button>
-      </DemoBar>
     </>
   )
 }

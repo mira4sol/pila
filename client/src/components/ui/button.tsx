@@ -56,7 +56,7 @@ type LinkButtonProps = ComponentProps<'button'> & {
   readonly tone?: keyof typeof LINK_TONES
 }
 
-/** Small text button, e.g. "Use a sample invoice". */
+/** Small text button for a secondary action, e.g. "Try again". */
 export const LinkButton = ({
   tone = 'accent',
   className,

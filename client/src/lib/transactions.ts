@@ -1,14 +1,6 @@
-import { ASSETS, assetAmount } from '#/lib/assets'
+import { assetAmount } from '#/lib/assets'
 import { dayLabel, shorten } from '#/lib/format'
-import { generateTxRef } from '#/lib/random'
-import type {
-  AssetSymbol,
-  BankPayout,
-  Recipient,
-  Transaction,
-  TxKind,
-  TxStatus,
-} from '#/types/wallet'
+import type { BankPayout, Transaction, TxKind, TxStatus } from '#/types/wallet'
 
 const STAGES: Record<Exclude<TxKind, 'bank'>, readonly string[]> = {
   user: ['Submitted', 'Sending to Pila user', 'Delivered'],
@@ -19,7 +11,10 @@ const STAGES: Record<Exclude<TxKind, 'bank'>, readonly string[]> = {
   dl1: ['Seen on CKB', 'Waiting for confirmations', 'Credited to wallet'],
 }
 
-const stagesOf = (kind: TxKind, payout?: BankPayout): readonly string[] => {
+export const stagesOf = (
+  kind: TxKind,
+  payout?: BankPayout,
+): readonly string[] => {
   if (kind !== 'bank') return STAGES[kind]
   if (payout?.country === 'NG')
     return [
@@ -36,95 +31,19 @@ const stagesOf = (kind: TxKind, payout?: BankPayout): readonly string[] => {
   ]
 }
 
-/** Which stage a transaction is at, given its status and elapsed time. */
+/**
+ * Which stage a transaction is at. `pendingStage` is how far the server says
+ * a pending one has got; it never reaches the last (done) stage.
+ */
 export const stageFor = (
   status: TxStatus,
-  elapsed: number,
-  total: number,
   stageCount: number,
+  pendingStage = 1,
 ): number => {
   if (status === 'success') return stageCount - 1
   if (status === 'open' || status === 'expired') return 0
   if (status === 'failed') return Math.max(0, stageCount - 2)
-  return Math.max(
-    0,
-    Math.min(stageCount - 2, Math.floor((elapsed / total) * (stageCount - 1))),
-  )
-}
-
-export type NewTransaction = {
-  readonly kind: TxKind
-  readonly asset: AssetSymbol
-  readonly amount: number | null
-  readonly fee?: number
-  readonly ts?: number
-  readonly status?: TxStatus
-  readonly elapsed?: number
-  readonly total?: number
-  readonly party?: string
-  readonly expiresAt?: number
-  readonly sessionId?: string
-  readonly recipientId?: string
-}
-
-type TransactionContext = {
-  readonly recipients: readonly Recipient[]
-  readonly rate: number
-}
-
-let sequence = 0
-
-const buildPayout = (
-  input: NewTransaction,
-  { recipients, rate }: TransactionContext,
-): BankPayout | undefined => {
-  if (input.kind !== 'bank') return undefined
-  const r = recipients.find((x) => x.id === input.recipientId)
-  if (!r) throw new Error(`Unknown recipient ${String(input.recipientId)}`)
-  const usdAmount = (input.amount ?? 0) * ASSETS[input.asset].price
-  return {
-    recipientId: r.id,
-    name: r.name,
-    bank: r.bank,
-    last4: r.acct.slice(-4),
-    country: r.country,
-    method: r.country === 'US' ? r.method : 'bank transfer',
-    rate,
-    receive: r.country === 'NG' ? usdAmount * rate : usdAmount,
-  }
-}
-
-export const createTransaction = (
-  input: NewTransaction,
-  context: TransactionContext,
-): Transaction => {
-  const now = Date.now()
-  const status = input.status ?? 'success'
-  const elapsed = input.elapsed ?? 0
-  const total = input.total ?? 0
-  const payout = buildPayout(input, context)
-  const stages = stagesOf(input.kind, payout)
-  sequence += 1
-  return {
-    id: `t${sequence}`,
-    ref: generateTxRef(),
-    kind: input.kind,
-    asset: input.asset,
-    amount: input.amount,
-    fee: input.fee ?? 0,
-    ts: input.ts ?? now,
-    status,
-    elapsed,
-    total,
-    checkedAt: now,
-    willFail: false,
-    party: input.party ?? '',
-    stages,
-    stage: stageFor(status, elapsed, total, stages.length),
-    expiresAt: input.expiresAt,
-    sessionId: input.sessionId,
-    payout,
-  }
+  return Math.max(0, Math.min(stageCount - 2, pendingStage))
 }
 
 export const isIncoming = (t: Transaction): boolean =>

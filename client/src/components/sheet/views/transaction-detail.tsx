@@ -1,5 +1,5 @@
 import { AssetIcon } from '#/components/assets/asset-icon'
-import { CodeBox, DemoBar } from '#/components/sheet/parts/panels'
+import { CodeBox } from '#/components/sheet/parts/panels'
 import { SmallQr } from '#/components/sheet/parts/qr'
 import { TxBadge, TxStatusPill } from '#/components/transactions/tx-status'
 import { CheckingStatus, TxSteps } from '#/components/transactions/tx-steps'
@@ -9,7 +9,8 @@ import { Icon } from '#/components/ui/icon'
 import { SummaryList } from '#/components/ui/summary-list'
 import type { SummaryRow } from '#/components/ui/summary-list'
 import { Note } from '#/components/ui/typography'
-import { assetAmount, usdValue } from '#/lib/assets'
+import { useUsdValue } from '#/hooks/use-rates'
+import { assetAmount } from '#/lib/assets'
 import { cn } from '#/lib/cn'
 import {
   countdown,
@@ -27,11 +28,7 @@ import {
   txSign,
   txTitle,
 } from '#/lib/transactions'
-import {
-  openDeposit,
-  sharePaymentLink,
-  simulateOpenInvoicePayment,
-} from '#/stores/actions'
+import { openDeposit, sharePaymentLink } from '#/stores/actions'
 import { useNow } from '#/stores/clock-store'
 import type { Transaction } from '#/types/wallet'
 
@@ -46,26 +43,29 @@ const referenceRow = (tx: Transaction): SummaryRow => [
   </span>,
 ]
 
-const DetailHeader = ({ tx }: { readonly tx: Transaction }) => (
-  <div className="pt-1.5 text-center">
-    <AssetIcon asset={tx.asset} className="mx-auto size-14">
-      <TxBadge tx={tx} size="lg" />
-    </AssetIcon>
-    <div
-      className={cn(
-        'mt-3.5 text-[34px] leading-[1.1] font-bold tracking-[-.035em] wrap-anywhere',
-        txAmountClass(tx),
+const DetailHeader = ({ tx }: { readonly tx: Transaction }) => {
+  const usdValue = useUsdValue()
+  return (
+    <div className="pt-1.5 text-center">
+      <AssetIcon asset={tx.asset} className="mx-auto size-14">
+        <TxBadge tx={tx} size="lg" />
+      </AssetIcon>
+      <div
+        className={cn(
+          'mt-3.5 text-[34px] leading-[1.1] font-bold tracking-[-.035em] wrap-anywhere',
+          txAmountClass(tx),
+        )}
+      >
+        {txSign(tx)}
+        {txAmountText(tx)}
+      </div>
+      {tx.amount == null ? null : (
+        <div className="text-mu">≈ {usd(usdValue(tx.amount, tx.asset))}</div>
       )}
-    >
-      {txSign(tx)}
-      {txAmountText(tx)}
+      <TxStatusPill tx={tx} className="mt-3" />
     </div>
-    {tx.amount == null ? null : (
-      <div className="text-mu">≈ {usd(usdValue(tx.amount, tx.asset))}</div>
-    )}
-    <TxStatusPill tx={tx} className="mt-3" />
-  </div>
-)
+  )
+}
 
 const Countdown = ({ until }: { readonly until: number }) => {
   const now = useNow()
@@ -97,11 +97,6 @@ const OpenInvoiceDetail = ({ tx }: { readonly tx: Transaction }) => (
         referenceRow(tx),
       ]}
     />
-    <DemoBar>
-      <Button variant="ghost" onClick={() => simulateOpenInvoicePayment(tx.id)}>
-        Simulate a payment
-      </Button>
-    </DemoBar>
   </>
 )
 
