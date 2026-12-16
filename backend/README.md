@@ -113,22 +113,22 @@ Deposits are paid by the payer node when `PAYER_FIBER_RPC_URL` is set. Otherwise
 
 All routes are under `/v1`. Errors always look like `{ "error": { "code", "message", "details?" } }`. Amounts are decimal strings in display units and always come with an `asset`.
 
-| Method & path                                                                  | Auth                        | Notes                                                                                                     |
-| ------------------------------------------------------------------------------ | --------------------------- | --------------------------------------------------------------------------------------------------------- |
-| `POST /auth/otp/request` `{email}`                                             | –                           | 202 always (rate-limited)                                                                                 |
-| `POST /auth/otp/verify` `{email, code}`                                        | –                           | Logs in, creating the user if new → `{accessToken, user, isNewUser}`                                      |
-| `GET/PATCH /me`                                                                | JWT                         | Profile. `PATCH {country, defaultCurrency?}`                                                              |
-| `POST /kyc/session`, `GET /kyc/status`                                         | JWT                         | Dojah widget params, KYC state                                                                            |
-| `POST /webhooks/dojah`                                                         | HMAC                        | Dojah results                                                                                             |
-| `GET /assets`                                                                  | –                           | Supported assets                                                                                          |
-| `GET /wallet/balances`, `GET /wallet/transactions`                             | JWT                         | Balance per asset, ledger history                                                                         |
-| `GET /wallet/total`                                                            | JWT                         | Total wallet value in USD, with price and value per asset                                                 |
-| `GET /payment-links/:shortId`                                                  | none (rate-limited per IP)  | Payment details for a deposit, looked up by its short id                                                  |
-| `POST /deposits` `{asset, amount}`                                             | JWT + KYC + Idempotency-Key | → Fiber invoice + QR data URL                                                                             |
-| `POST /transfers` `{asset, amount?, to}`                                       | JWT + KYC + Idempotency-Key | One send endpoint: `to` is an email, a Fiber invoice or a node pubkey; the server picks internal or Fiber |
-| `POST /transfers/internal` `{asset, amount, recipient:{email}\|{userId}}`      | JWT + KYC + Idempotency-Key | Instant ledger move                                                                                       |
-| `POST /transfers/external` `{asset, amount?, destination:{invoice}\|{pubkey}}` | JWT + KYC + Idempotency-Key | Pays a Fiber invoice, or keysend to a node pubkey                                                         |
-| `GET /deposits/:id`, `GET /transfers`, `GET /transfers/:id`                    | JWT                         | Status                                                                                                    |
+| Method & path                                                                  | Auth                       | Notes                                                                                                     |
+| ------------------------------------------------------------------------------ | -------------------------- | --------------------------------------------------------------------------------------------------------- |
+| `POST /auth/otp/request` `{email}`                                             | –                          | 202 always (rate-limited)                                                                                 |
+| `POST /auth/otp/verify` `{email, code}`                                        | –                          | Logs in, creating the user if new → `{accessToken, user, isNewUser}`                                      |
+| `GET/PATCH /me`                                                                | JWT                        | Profile. `PATCH {country, defaultCurrency?}`                                                              |
+| `POST /kyc/session`, `GET /kyc/status`                                         | JWT                        | Dojah widget params, KYC state                                                                            |
+| `POST /webhooks/dojah`                                                         | HMAC                       | Dojah results                                                                                             |
+| `GET /assets`                                                                  | –                          | Supported assets                                                                                          |
+| `GET /wallet/balances`, `GET /wallet/transactions`                             | JWT                        | Balance per asset, ledger history                                                                         |
+| `GET /wallet/total`                                                            | JWT                        | Total wallet value in USD, with price and value per asset                                                 |
+| `GET /payment-links/:shortId`                                                  | none (rate-limited per IP) | Payment details for a deposit, looked up by its short id                                                  |
+| `POST /deposits` `{asset, amount}`                                             | JWT + Idempotency-Key      | → Fiber invoice + QR data URL                                                                             |
+| `POST /transfers` `{asset, amount?, to}`                                       | JWT + Idempotency-Key      | One send endpoint: `to` is an email, a Fiber invoice or a node pubkey; the server picks internal or Fiber |
+| `POST /transfers/internal` `{asset, amount, recipient:{email}\|{userId}}`      | JWT + Idempotency-Key      | Instant ledger move                                                                                       |
+| `POST /transfers/external` `{asset, amount?, destination:{invoice}\|{pubkey}}` | JWT + Idempotency-Key      | Pays a Fiber invoice, or keysend to a node pubkey                                                         |
+| `GET /deposits/:id`, `GET /transfers`, `GET /transfers/:id`                    | JWT                        | Status                                                                                                    |
 
 ## Ledger model
 

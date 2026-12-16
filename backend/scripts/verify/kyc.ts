@@ -187,32 +187,20 @@ const expectUserKyc = async (
   );
 };
 
+// Only bank cash-out needs KYC; requireKyc runs before validation, so an empty body is enough.
 const checkGating = async (session: Session): Promise<void> => {
-  const { SEED_USER_EMAIL } = env();
-  const post = (path: string, body: unknown): Promise<ApiResponse> =>
-    api('POST', path, { token: session.token, idempotencyKey: newIdempotencyKey(), body });
   expectStatus(
-    'POST /v1/deposits before KYC -> 403',
-    await post('/v1/deposits', { asset: 'CKB', amount: '1' }),
+    'POST /v1/offramps/quote before KYC -> 403',
+    await api('POST', '/v1/offramps/quote', { token: session.token, body: {} }),
     403,
     'KYC_REQUIRED',
   );
   expectStatus(
-    'POST /v1/transfers/internal before KYC -> 403',
-    await post('/v1/transfers/internal', {
-      asset: 'CKB',
-      amount: '0.00000001',
-      recipient: { email: SEED_USER_EMAIL },
-    }),
-    403,
-    'KYC_REQUIRED',
-  );
-  expectStatus(
-    'POST /v1/transfers/external before KYC -> 403',
-    await post('/v1/transfers/external', {
-      asset: 'CKB',
-      amount: '1',
-      destination: { pubkey: `02${'11'.repeat(32)}` },
+    'POST /v1/offramps before KYC -> 403',
+    await api('POST', '/v1/offramps', {
+      token: session.token,
+      idempotencyKey: newIdempotencyKey(),
+      body: {},
     }),
     403,
     'KYC_REQUIRED',

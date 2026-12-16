@@ -31,7 +31,7 @@ No event id is documented, so `event_id = sha256(raw body)` in `webhook_events (
 
 ## Gating
 
-`requireKyc` middleware (after `authenticate`) loads the user; `kycStatus !== 'verified'` → 403 `KYC_REQUIRED`. Applied to deposits, internal and external transfers.
+`requireKyc` middleware (after `authenticate`) loads the user; `kycStatus !== 'verified'` → 403 `KYC_REQUIRED`. Applied only to bank cash-out (`/v1/offramps` quote and create). Deposits and transfers (internal and Fiber) need no KYC.
 
 ## Never
 
