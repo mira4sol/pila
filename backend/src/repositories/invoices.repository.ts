@@ -1,4 +1,4 @@
-import { and, asc, eq } from 'drizzle-orm';
+import { and, asc, desc, eq, lt } from 'drizzle-orm';
 import type { AssetSymbol } from '../config/assets.js';
 import type { DbOrTx } from '../db/client.js';
 import { invoices, type Invoice } from '../db/schema.js';
@@ -26,6 +26,21 @@ export const findInvoiceForUser = async (
     .where(and(eq(invoices.id, id), eq(invoices.userId, userId)))
     .limit(1);
   return invoice && asRecord(invoice);
+};
+
+export const listInvoicesForUser = async (
+  db: DbOrTx,
+  userId: string,
+  options: { limit: number; before?: Date },
+): Promise<InvoiceRecord[]> => {
+  const owned = eq(invoices.userId, userId);
+  const rows = await db
+    .select()
+    .from(invoices)
+    .where(options.before ? and(owned, lt(invoices.createdAt, options.before)) : owned)
+    .orderBy(desc(invoices.createdAt))
+    .limit(options.limit);
+  return rows.map(asRecord);
 };
 
 export const findInvoiceByShortId = async (

@@ -8,6 +8,7 @@ import {
   getTransfers,
   postExternalTransfer,
   postInternalTransfer,
+  postInvoicePreview,
   postTransfer,
 } from './transfers.controller.js';
 
@@ -32,5 +33,7 @@ transfersRouter.post(
   idempotent,
   postExternalTransfer,
 );
+// Reading an invoice moves no money, so it needs no KYC; rate limited as it calls the node.
+transfersRouter.post('/invoice/preview', authenticate, moneyMovementLimit, postInvoicePreview);
 transfersRouter.get('/', authenticate, getTransfers);
 transfersRouter.get('/:id', authenticate, getTransfer);

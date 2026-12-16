@@ -8,6 +8,7 @@ import {
   findInvoiceByShortId,
   findInvoiceForUser,
   insertInvoice,
+  listInvoicesForUser,
   markInvoicePaid,
   type InvoiceRecord,
   type NewInvoice,
@@ -90,6 +91,11 @@ export const getDepositByShortId = async (shortId: string): Promise<Deposit> => 
 };
 
 export const invoiceQrData = (invoiceAddress: string): Promise<string> => QRCode.toDataURL(invoiceAddress);
+
+export const listDeposits = async (
+  userId: string,
+  options: { limit: number; before?: Date },
+): Promise<Deposit[]> => listInvoicesForUser(db, userId, options);
 
 export const getDeposit = async (userId: string, id: string): Promise<Deposit> => {
   const invoice = await findInvoiceForUser(db, id, userId);

@@ -1,6 +1,6 @@
 import { ASSET_SYMBOLS, getAsset, type AssetSymbol } from '../../config/assets.js';
 import { config } from '../../config/index.js';
-import { fetchUsdNgnRate, fetchUsdPrices } from '../../prices/client.js';
+import { fetchUsdNgnRate, fetchUsdPrices, type MarketPrice } from '../../prices/client.js';
 import { logger } from '../../utils/logger.js';
 
 /** USD prices are carried as integers scaled by 10^12, so valuation never touches floats. */
@@ -10,6 +10,8 @@ export interface AssetUsdPrice {
   /** USD per whole unit, scaled by 10^PRICE_DECIMALS; null when the price is unavailable. */
   scaled: bigint | null;
   source: 'fixed' | 'market';
+  /** Percent change over 24 hours (display only): 0 for a fixed price, null when unknown. */
+  change24h: number | null;
 }
 
 export interface UsdPrices {
@@ -37,7 +39,7 @@ const MARKET_COINS = new Map<AssetSymbol, string>(
   }),
 );
 
-let cache: { prices: Map<string, number>; fetchedAt: number } | undefined;
+let cache: { prices: Map<string, MarketPrice>; fetchedAt: number } | undefined;
 let inFlight: Promise<void> | undefined;
 /** After a failed fetch, wait one cache period before trying again so an outage doesn't slow every request. */
 let lastFailureAt = 0;
@@ -72,9 +74,17 @@ export const getUsdPrices = async (): Promise<UsdPrices> => {
   const prices = new Map<AssetSymbol, AssetUsdPrice>(
     ASSET_SYMBOLS.map((symbol) => {
       const { price } = getAsset(symbol);
-      if (price.source === 'fixed') return [symbol, { scaled: toScaled(price.usd), source: 'fixed' }];
-      const usd = cache?.prices.get(price.coinId);
-      return [symbol, { scaled: usd === undefined ? null : toScaled(usd), source: 'market' }];
+      if (price.source === 'fixed')
+        return [symbol, { scaled: toScaled(price.usd), source: 'fixed', change24h: 0 }];
+      const quote = cache?.prices.get(price.coinId);
+      return [
+        symbol,
+        {
+          scaled: quote === undefined ? null : toScaled(quote.usd),
+          source: 'market',
+          change24h: quote?.change24h ?? null,
+        },
+      ];
     }),
   );
   return {

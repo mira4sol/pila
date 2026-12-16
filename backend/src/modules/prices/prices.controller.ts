@@ -21,6 +21,7 @@ export const getRates = async (_req: Request, res: Response): Promise<void> => {
         usd: usd === null ? null : exact(usd),
         ngn: usd === null || !ngn ? null : exact(usdToNgnScaled(usd, ngn)),
         source: price?.source ?? 'market',
+        change24h: price?.change24h ?? null,
       };
     }),
   });

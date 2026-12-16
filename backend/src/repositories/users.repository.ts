@@ -1,4 +1,4 @@
-import { eq, sql } from 'drizzle-orm';
+import { eq, inArray, sql } from 'drizzle-orm';
 import type { DbOrTx } from '../db/client.js';
 import { users, type User } from '../db/schema.js';
 
@@ -16,6 +16,18 @@ export const findUserByEmail = async (db: DbOrTx, email: string): Promise<User |
 export const findUserById = async (db: DbOrTx, id: string): Promise<User | undefined> => {
   const [user] = await db.select().from(users).where(eq(users.id, id)).limit(1);
   return user;
+};
+
+export const findUserEmailsByIds = async (
+  db: DbOrTx,
+  ids: readonly string[],
+): Promise<Map<string, string>> => {
+  if (ids.length === 0) return new Map();
+  const rows = await db
+    .select({ id: users.id, email: users.email })
+    .from(users)
+    .where(inArray(users.id, [...ids]));
+  return new Map(rows.map((row) => [row.id, row.email]));
 };
 
 /** Returns undefined when another request created the same email concurrently (unique on lower(email)). */

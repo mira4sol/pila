@@ -4,11 +4,13 @@ import { requireAuth } from '../../middleware/authenticate.js';
 import { toBaseUnits, toDisplay } from '../../utils/money.js';
 import { assetSchema, displayAmountSchema, parse } from '../../utils/validation.js';
 import {
+  counterpartyEmails,
   createExternalTransfer,
   createInternalTransfer,
   createTransfer,
   getTransferForUser,
   listTransfers,
+  previewInvoice,
   type Transfer,
 } from './transfers.service.js';
 
@@ -39,6 +41,8 @@ const transferSchema = z.object({
 
 const idParamsSchema = z.object({ id: z.uuid() });
 
+const invoicePreviewSchema = z.object({ invoice: z.string().trim().min(1).max(4096) });
+
 const listQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(20),
   before: z.iso.datetime({ offset: true }).optional(),
@@ -56,13 +60,19 @@ export interface TransferResponse {
   senderUserId: string;
   recipientUserId: string | null;
   destination: string | null;
+  /** Internal transfers: the other Pila user's email (recipient when sent, sender when received). */
+  counterpartyEmail: string | null;
   paymentHash: string | null;
   failureReason: string | null;
   createdAt: string;
   updatedAt: string;
 }
 
-const toTransferResponse = (transfer: Transfer, viewerId: string): TransferResponse => ({
+const toTransferResponse = (
+  transfer: Transfer,
+  viewerId: string,
+  emails: ReadonlyMap<string, string>,
+): TransferResponse => ({
   id: transfer.id,
   kind: transfer.kind,
   direction: transfer.senderUserId === viewerId ? 'sent' : 'received',
@@ -74,11 +84,15 @@ const toTransferResponse = (transfer: Transfer, viewerId: string): TransferRespo
   senderUserId: transfer.senderUserId,
   recipientUserId: transfer.recipientUserId,
   destination: transfer.senderUserId === viewerId ? transfer.destination : null,
+  counterpartyEmail: emails.get(transfer.id) ?? null,
   paymentHash: transfer.fiberPaymentHash,
   failureReason: transfer.failureReason,
   createdAt: transfer.createdAt.toISOString(),
   updatedAt: transfer.updatedAt.toISOString(),
 });
+
+const respondWith = async (transfer: Transfer, viewerId: string): Promise<TransferResponse> =>
+  toTransferResponse(transfer, viewerId, await counterpartyEmails([transfer], viewerId));
 
 export const postInternalTransfer = async (req: Request, res: Response): Promise<void> => {
   const { userId } = requireAuth(req);
@@ -88,7 +102,7 @@ export const postInternalTransfer = async (req: Request, res: Response): Promise
     amount: toBaseUnits(body.amount, body.asset),
     recipient: body.recipient,
   });
-  res.status(201).json(toTransferResponse(transfer, userId));
+  res.status(201).json(await respondWith(transfer, userId));
 };
 
 /** 201 when it settled inside Pila; 202 when a Fiber payment is in flight (poll GET /v1/transfers/:id). */
@@ -100,7 +114,7 @@ export const postTransfer = async (req: Request, res: Response): Promise<void> =
     amount: body.amount === undefined ? undefined : toBaseUnits(body.amount, body.asset),
     to: body.to,
   });
-  res.status(transfer.kind === 'internal' ? 201 : 202).json(toTransferResponse(transfer, userId));
+  res.status(transfer.kind === 'internal' ? 201 : 202).json(await respondWith(transfer, userId));
 };
 
 export const postExternalTransfer = async (req: Request, res: Response): Promise<void> => {
@@ -111,13 +125,13 @@ export const postExternalTransfer = async (req: Request, res: Response): Promise
     amount: body.amount === undefined ? undefined : toBaseUnits(body.amount, body.asset),
     destination: body.destination,
   });
-  res.status(202).json(toTransferResponse(transfer, userId));
+  res.status(transfer.kind === 'internal' ? 201 : 202).json(await respondWith(transfer, userId));
 };
 
 export const getTransfer = async (req: Request, res: Response): Promise<void> => {
   const { userId } = requireAuth(req);
   const { id } = parse(idParamsSchema, req.params);
-  res.json(toTransferResponse(await getTransferForUser(userId, id), userId));
+  res.json(await respondWith(await getTransferForUser(userId, id), userId));
 };
 
 export const getTransfers = async (req: Request, res: Response): Promise<void> => {
@@ -127,5 +141,30 @@ export const getTransfers = async (req: Request, res: Response): Promise<void> =
     limit: query.limit,
     before: query.before ? new Date(query.before) : undefined,
   });
-  res.json({ transfers: transfers.map((transfer) => toTransferResponse(transfer, userId)) });
+  const emails = await counterpartyEmails(transfers, userId);
+  res.json({ transfers: transfers.map((transfer) => toTransferResponse(transfer, userId, emails)) });
+};
+
+/** What an invoice asks for and whether this user can pay it, before they confirm. */
+export const postInvoicePreview = async (req: Request, res: Response): Promise<void> => {
+  const { userId } = requireAuth(req);
+  const { invoice: invoiceAddress } = parse(invoicePreviewSchema, req.body);
+  const { invoice, internal, own, maxFee, problem } = await previewInvoice(userId, invoiceAddress);
+  const { asset } = invoice;
+  const inAsset = (amount: bigint | null): string | null =>
+    amount === null || asset === null ? null : toDisplay(amount, asset);
+  res.json({
+    asset,
+    amount: inAsset(invoice.amount),
+    maxFee: inAsset(maxFee),
+    description: invoice.description,
+    payeePubkey: invoice.payeePubkey,
+    paymentHash: invoice.paymentHash,
+    network: invoice.currency,
+    expiresAt: invoice.expiresAt?.toISOString() ?? null,
+    internal,
+    own,
+    payable: problem === null,
+    problem,
+  });
 };

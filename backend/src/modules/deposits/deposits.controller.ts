@@ -3,10 +3,14 @@ import { z } from 'zod';
 import { requireAuth } from '../../middleware/authenticate.js';
 import { toBaseUnits, toDisplay } from '../../utils/money.js';
 import { assetSchema, displayAmountSchema, parse } from '../../utils/validation.js';
-import { createDeposit, getDeposit, type Deposit } from './deposits.service.js';
+import { createDeposit, getDeposit, listDeposits, type Deposit } from './deposits.service.js';
 
 const createDepositSchema = z.object({ asset: assetSchema, amount: displayAmountSchema });
 const idParamsSchema = z.object({ id: z.uuid() });
+const listQuerySchema = z.object({
+  limit: z.coerce.number().int().min(1).max(100).default(20),
+  before: z.iso.datetime({ offset: true }).optional(),
+});
 
 export interface DepositResponse {
   id: string;
@@ -49,4 +53,14 @@ export const getDepositById = async (req: Request, res: Response): Promise<void>
   const { userId } = requireAuth(req);
   const { id } = parse(idParamsSchema, req.params);
   res.json(toDepositResponse(await getDeposit(userId, id)));
+};
+
+export const getDeposits = async (req: Request, res: Response): Promise<void> => {
+  const { userId } = requireAuth(req);
+  const query = parse(listQuerySchema, req.query);
+  const deposits = await listDeposits(userId, {
+    limit: query.limit,
+    before: query.before ? new Date(query.before) : undefined,
+  });
+  res.json({ deposits: deposits.map(toDepositResponse) });
 };

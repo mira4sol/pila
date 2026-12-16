@@ -1,5 +1,7 @@
 import express, { type Express } from 'express';
 import { config } from './config/index.js';
+import { cors } from './middleware/cors.js';
+import { getLiquidityReport } from './modules/liquidity/liquidity.service.js';
 import { errorHandler, notFoundHandler } from './middleware/error-handler.js';
 import { assetsRouter } from './modules/assets/assets.routes.js';
 import { authRouter } from './modules/auth/auth.routes.js';
@@ -20,6 +22,7 @@ export const createApp = (): Express => {
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', config.trustProxy);
+  app.use(cors);
 
   // Signature is computed over the exact bytes, so this route gets a raw body before any JSON parser.
   app.use('/v1/webhooks/dojah', express.raw({ type: '*/*', limit: '1mb' }), dojahWebhookRouter);
@@ -29,6 +32,11 @@ export const createApp = (): Express => {
 
   app.get('/health', (_req, res) => {
     res.json({ status: 'ok' });
+  });
+
+  // Channel keeper's latest pass: per asset, sendable/receivable amounts and what it is doing.
+  app.get('/health/liquidity', (_req, res) => {
+    res.json(getLiquidityReport() ?? { checkedAt: null, assets: [] });
   });
 
   app.use('/v1/auth', authRouter);

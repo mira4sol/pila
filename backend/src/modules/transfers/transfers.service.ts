@@ -5,12 +5,14 @@ import type { User } from '../../db/schema.js';
 import { z } from 'zod';
 import {
   cancelInvoice,
+  findNoRouteReason,
   getOwnPubkey,
   isFiberError,
   normalizePubkey,
   parseInvoice,
   sendPayment,
   type FiberInvoice,
+  type SendPaymentInput,
   type SendPaymentTarget,
 } from '../../fiber/client.js';
 import {
@@ -29,7 +31,7 @@ import {
   setTransferPaymentHash,
   type TransferRecord,
 } from '../../repositories/transfers.repository.js';
-import { findUserByEmail, findUserById } from '../../repositories/users.repository.js';
+import { findUserByEmail, findUserById, findUserEmailsByIds } from '../../repositories/users.repository.js';
 import {
   badRequest,
   conflict,
@@ -131,17 +133,20 @@ interface ResolvedDestination {
   target: SendPaymentTarget;
 }
 
+const decodeInvoice = (invoiceAddress: string): Promise<FiberInvoice> =>
+  parseInvoice(invoiceAddress).catch((err: unknown) => {
+    if (isFiberError(err) && err.outcome === 'rejected')
+      throw invalidDestination('Invoice could not be parsed');
+    throw err;
+  });
+
 /** Decodes an invoice and checks everything that applies whoever issued it. */
 const parseCheckedInvoice = async (
   invoiceAddress: string,
   asset: AssetSymbol,
   amount: bigint | undefined,
 ): Promise<FiberInvoice & { amount: bigint }> => {
-  const invoice = await parseInvoice(invoiceAddress).catch((err: unknown) => {
-    if (isFiberError(err) && err.outcome === 'rejected')
-      throw invalidDestination('Invoice could not be parsed');
-    throw err;
-  });
+  const invoice = await decodeInvoice(invoiceAddress);
   if (invoice.currency !== 'Fibt') throw invalidDestination('Invoice is not for the CKB testnet (Fibt)');
   if (invoice.amount === null || invoice.amount <= 0n)
     throw invalidDestination('Invoice must specify an amount');
@@ -286,6 +291,24 @@ const reserveExternalTransfer = async (
 
 const truncate = (reason: string): string => reason.slice(0, MAX_REASON_LENGTH);
 
+const NO_ROUTE_MESSAGE =
+  'Pila has no payment route to this destination right now, so nothing was sent. Try again later or use a different invoice.';
+
+const paymentInput = (target: SendPaymentTarget, maxFeeAmount: bigint): SendPaymentInput => ({
+  target,
+  maxFeeAmount,
+  maxFeeRatePerThousand: config.fiber.maxFeeRatePerThousand,
+  timeoutSeconds: config.fiber.paymentTimeoutSeconds,
+});
+
+/** Dry-runs the route first, so an unreachable payee is refused before any funds are reserved. */
+const assertRoutable = async (resolved: ResolvedDestination): Promise<void> => {
+  const reason = await findNoRouteReason(paymentInput(resolved.target, feeReserveFor(resolved.amount)));
+  if (reason === null) return;
+  logger.warn({ destination: resolved.destination.slice(0, 24), reason }, 'No route to payee; refused');
+  throw invalidDestination(NO_ROUTE_MESSAGE);
+};
+
 /**
  * Only a definite "not sent" (node rejected it, or the connection was refused) is reversed here.
  * A timeout or garbled response may still have started the payment, so the transfer stays pending
@@ -293,12 +316,7 @@ const truncate = (reason: string): string => reason.slice(0, MAX_REASON_LENGTH);
  */
 const dispatchPayment = async (transfer: Transfer, target: SendPaymentTarget): Promise<Transfer> => {
   try {
-    const payment = await sendPayment({
-      target,
-      maxFeeAmount: transfer.feeReserve,
-      maxFeeRatePerThousand: config.fiber.maxFeeRatePerThousand,
-      timeoutSeconds: config.fiber.paymentTimeoutSeconds,
-    });
+    const payment = await sendPayment(paymentInput(target, transfer.feeReserve));
     if (transfer.fiberPaymentHash === null)
       await setTransferPaymentHash(db, transfer.id, payment.paymentHash);
     logger.info(
@@ -348,8 +366,76 @@ export const createExternalTransfer = async (
   } else {
     resolved = await resolveKeysend(input.destination.pubkey, input.asset, input.amount);
   }
+  await assertRoutable(resolved);
   const transfer = await reserveExternalTransfer(senderId, input.asset, resolved);
   return dispatchPayment(transfer, resolved.target);
+};
+
+export interface InvoicePreview {
+  invoice: FiberInvoice;
+  /** A Pila user's deposit invoice: paid inside the ledger, with no network fee. */
+  internal: boolean;
+  /** The viewer's own deposit invoice. */
+  own: boolean;
+  /** Most the network fee can be (reserved up front, the unused part refunded). */
+  maxFee: bigint | null;
+  /** Why it cannot be paid, in words for the payer; null when it can. */
+  problem: string | null;
+}
+
+const previewProblem = async (
+  invoice: FiberInvoice,
+  deposit: InvoiceRecord | undefined,
+  flags: { invoiceAddress: string; internal: boolean; own: boolean; issuedByUs: boolean },
+): Promise<string | null> => {
+  if (invoice.currency !== 'Fibt') return 'This invoice is not for the CKB testnet (Fibt).';
+  if (invoice.asset === null) return 'This invoice is for a token Pila does not support.';
+  if (invoice.amount === null || invoice.amount <= 0n)
+    return 'This invoice has no amount. Ask for one with an amount set.';
+  if (invoice.expiresAt && invoice.expiresAt.getTime() <= Date.now())
+    return 'This invoice has expired. Ask for a new one.';
+  if (flags.own) return 'This is one of your own invoices. Share it with the person paying you instead.';
+  if (flags.internal && deposit) {
+    if (deposit.status === 'paid') return 'This invoice has already been paid.';
+    if (deposit.status !== 'open') return 'This invoice can no longer be paid.';
+    return null;
+  }
+  if (flags.issuedByUs) return 'This invoice was issued by Pila but matches no deposit.';
+  if (await findActiveTransferByPaymentHash(db, invoice.paymentHash))
+    return 'This invoice is already being paid.';
+  const target = { invoice: flags.invoiceAddress };
+  if (await findNoRouteReason(paymentInput(target, feeReserveFor(invoice.amount))))
+    return 'Pila has no payment route to the node behind this invoice right now, so it can’t be paid from here.';
+  return null;
+};
+
+/** Reads an invoice for the payer to check before sending; mirrors the checks createExternalTransfer makes. */
+export const previewInvoice = async (userId: string, invoiceAddress: string): Promise<InvoicePreview> => {
+  const invoice = await decodeInvoice(invoiceAddress);
+  const issuedByUs = invoice.payeePubkey === (await getOwnPubkey());
+  const deposit = await findInvoiceByPaymentHash(db, invoice.paymentHash);
+  const internal = deposit !== undefined && (issuedByUs || invoice.payeePubkey === null);
+  const own = internal && deposit.userId === userId;
+  const problem = await previewProblem(invoice, deposit, { invoiceAddress, internal, own, issuedByUs });
+  const maxFee = invoice.amount === null ? null : internal ? 0n : feeReserveFor(invoice.amount);
+  return { invoice, internal, own, maxFee, problem };
+};
+
+/** For internal transfers: the other party's email, keyed by transfer id. */
+export const counterpartyEmails = async (
+  transfers: readonly Transfer[],
+  viewerId: string,
+): Promise<Map<string, string>> => {
+  const otherId = (t: Transfer): string | null =>
+    t.kind !== 'internal' ? null : t.senderUserId === viewerId ? t.recipientUserId : t.senderUserId;
+  const ids = [...new Set(transfers.map(otherId).filter((id): id is string => id !== null))];
+  const emails = await findUserEmailsByIds(db, ids);
+  const byTransfer = new Map<string, string>();
+  for (const t of transfers) {
+    const email = emails.get(otherId(t) ?? '');
+    if (email) byTransfer.set(t.id, email);
+  }
+  return byTransfer;
 };
 
 const PUBKEY_PATTERN = /^(0x)?0[23][0-9a-fA-F]{64}$/;

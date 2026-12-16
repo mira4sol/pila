@@ -17,6 +17,7 @@
     "db:seed": "tsx src/db/seeds/index.ts",
     "db:studio": "drizzle-kit studio",
     "reconcile": "tsx scripts/reconcile.ts",
+    "channels": "tsx scripts/channels.ts",
     "login": "tsx scripts/login.ts",
     "deposit:invoice": "tsx scripts/deposit-invoice.ts",
     "verify": "tsx scripts/verify/index.ts",

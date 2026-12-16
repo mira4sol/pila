@@ -427,3 +427,25 @@ Checked with read-only RPCs, `new_invoice`, and `send_payment` with `dry_run: tr
 - **Working route (2026-12-15):** we dripped 500 SUSD from the faucet (`POST https://susd.truthixify.dev/api/faucet/drip {address}`) to our node's L1 address, connected to `susd-pudge-hub` (`/ip4/143.198.77.158/tcp/8228/p2p/QmNb3v9r2ewLpb5LQM2eQz57gR2CZrKgy12SWg3XroEon1`, auto_accept 0), and opened a 200 SUSD public channel from our node. It reached ChannelReady in about 2 minutes. A 1 SUSD invoice to `fibernuts-susd` was then paid through the app, routed ours → hub → fibernuts, with a fee of 0.001 SUSD.
 - **The hub's "request inbound channel" endpoint** needs a public multiaddr for our node, so it doesn't work behind NAT. Outbound channels only need an outbound connection.
 - **Live result:** the SUSD channel payer → ours (fnn 0.10.1 on both ends) opened fine and carried a real 5 SUSD deposit.
+
+## Channel keeper (added 2026-12-16)
+
+- **Incident:** on 2026-12-16 at 03:18 UTC the node force-closed the public SUSD channel to `susd-pudge-hub` (`UNCOOPERATIVE_LOCAL`). The host was asleep, the peer link dropped, and once reconnected the node logged "has spent over 300000 ms waiting for channel recovery, shutting down it forcefully". With no public SUSD channel left, every payment to `fibernuts-susd` failed with `PathFind error: no path found`.
+- **Fix:** `src/workers/channel-keeper.worker.ts` runs `maintainChannels` (`src/modules/liquidity/liquidity.service.ts`) at startup and every `CHANNEL_KEEPER_INTERVAL_MS` (60 s). On each pass it:
+  - redials peers of our public channels (`connect_peer` with `save: true`);
+  - for each asset, checks that ready public channels hold at least `minOutbound` (`src/config/liquidity.ts`). If not, it opens a public channel from the node's on-chain wallet with the first peer that isn't cooling down;
+  - abandons opens that are still `NegotiatingFunding` after 15 minutes;
+  - funds **one channel at a time**: two concurrent funding txs picked the same wallet cells and one failed with "capacity not enough".
+- The on-chain wallet balance comes from the CKB indexer (`get_cells` on `node_info.default_funding_lock_script`) in `src/ckb/client.ts` (`CKB_RPC_URL`).
+- A Postgres advisory lock means only one API process opens channels. `GET /health/liquidity` shows the latest pass.
+- The keeper can only create **outbound** liquidity. Inbound (receiving deposits) builds up as we pay out through a channel, or when a peer opens a channel to us.
+- **Peer discovery (2026-12-16):** the `preferredPeers` in `config/liquidity.ts` are tried first. After them come peers found in `graph_nodes`/`graph_channels`, unless `CHANNEL_PEER_DISCOVERY=false`. A discovered peer must:
+  - announce a plain TCP address,
+  - auto-accept the asset at or below our funding amount,
+  - not be a bootnode, our own node, or in `CHANNEL_PEER_BLOCKLIST`.
+
+  They are ranked by public channel count in that asset, and the keeper considers at most 5.
+
+- **Down peers:** `connect_peer` returns before the dial finishes, so a peer that is still not in `list_peers` 90 s after the request counts as down and is cooled down for 15 minutes, like a refused open.
+- **Malformed gossip:** graph entries that don't parse are skipped one by one. Some nodes (e.g. `marketplace-lsp`) announce whitelist args as a pattern (`^0x6ff0…$`). These are matched against our scripts, capped at 200 characters.
+- `npm run channels` prints the candidate order for each asset.

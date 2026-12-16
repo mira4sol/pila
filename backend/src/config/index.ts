@@ -16,6 +16,8 @@ const envSchema = z.object({
   PORT: z.coerce.number().int().positive().default(3000),
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace']).default('info'),
   TRUST_PROXY: z.stringbool().default(false),
+  /** Browser origins allowed to call the API (the web client), comma separated. Empty: no CORS headers. */
+  CORS_ORIGINS: csv,
 
   DATABASE_URL: z.url(),
 
@@ -34,6 +36,15 @@ const envSchema = z.object({
   FIBER_INVOICE_EXPIRY_SECONDS: z.coerce.number().int().positive().default(3600),
   FIBER_PAYMENT_TIMEOUT_SECONDS: z.coerce.number().int().positive().default(60),
   WORKER_POLL_INTERVAL_MS: z.coerce.number().int().positive().default(3000),
+  /** CKB node RPC with the indexer module, for reading the Fiber node's on-chain (L1) balance. */
+  CKB_RPC_URL: z.url().default('https://testnet.ckbapp.dev/'),
+  /** Keeps a funded public channel open per asset (see config/liquidity.ts). */
+  CHANNEL_KEEPER_ENABLED: z.stringbool().default(true),
+  CHANNEL_KEEPER_INTERVAL_MS: z.coerce.number().int().positive().default(60_000),
+  /** Fall back to peers found in the network graph when the preferred ones fail. */
+  CHANNEL_PEER_DISCOVERY: z.stringbool().default(true),
+  /** Node pubkeys the keeper must never open channels with, comma separated. */
+  CHANNEL_PEER_BLOCKLIST: csv,
   PRICE_API_URL: z.url().default('https://api.coingecko.com/api/v3'),
   PRICE_CACHE_SECONDS: z.coerce.number().int().positive().default(60),
 
@@ -82,6 +93,7 @@ export const config = {
   port: env.PORT,
   logLevel: env.LOG_LEVEL,
   trustProxy: env.TRUST_PROXY,
+  corsOrigins: env.CORS_ORIGINS.map((origin) => origin.replace(/\/+$/, '')),
   databaseUrl: env.DATABASE_URL,
   jwt: { secret: env.JWT_SECRET, ttlSeconds: env.JWT_TTL_SECONDS },
   otp: { ttlSeconds: env.OTP_TTL_SECONDS, maxAttempts: env.OTP_MAX_ATTEMPTS },
@@ -94,6 +106,13 @@ export const config = {
     paymentTimeoutSeconds: env.FIBER_PAYMENT_TIMEOUT_SECONDS,
   },
   worker: { pollIntervalMs: env.WORKER_POLL_INTERVAL_MS },
+  ckb: { rpcUrl: env.CKB_RPC_URL },
+  channelKeeper: {
+    enabled: env.CHANNEL_KEEPER_ENABLED,
+    intervalMs: env.CHANNEL_KEEPER_INTERVAL_MS,
+    discovery: env.CHANNEL_PEER_DISCOVERY,
+    blocklist: new Set(env.CHANNEL_PEER_BLOCKLIST.map((pubkey) => pubkey.replace(/^0x/i, '').toLowerCase())),
+  },
   prices: { apiUrl: env.PRICE_API_URL.replace(/\/+$/, ''), cacheSeconds: env.PRICE_CACHE_SECONDS },
   dojah: {
     widgetId: env.DOJAH_WIDGET_ID,
