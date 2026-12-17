@@ -18,7 +18,7 @@ import { useNavigate } from '@tanstack/react-router'
 import type { FormEvent } from 'react'
 import { useState } from 'react'
 
-type Status = 'idle' | 'verifying' | 'error' | 'success'
+type Status = 'idle' | 'verifying' | 'error' | 'incomplete' | 'success'
 
 /** Pause on the success state so the check is seen before the wallet opens. */
 const SUCCESS_PAUSE_MS = 600
@@ -49,6 +49,12 @@ const StatusLine = ({ status }: { readonly status: Status }) => {
       return (
         <span className="text-rd" role="alert">
           That code isn’t right. Check your email and try again.
+        </span>
+      )
+    case 'incomplete':
+      return (
+        <span className="text-rd" role="alert">
+          Enter all {OTP_LENGTH} digits from your email.
         </span>
       )
     case 'idle':
@@ -150,6 +156,11 @@ export const OtpStep = ({ email, redirectTo, onChangeEmail }: OtpStepProps) => {
 
   const submit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault()
+    if (working) return
+    if (code.length !== OTP_LENGTH) {
+      setStatus('incomplete')
+      return
+    }
     void verify(code)
   }
 
@@ -179,11 +190,14 @@ export const OtpStep = ({ email, redirectTo, onChangeEmail }: OtpStepProps) => {
         length={OTP_LENGTH}
         autoFocus
         disabled={working}
-        invalid={status === 'error' && attempt > 0 && !code}
+        invalid={
+          status === 'incomplete' ||
+          (status === 'error' && attempt > 0 && !code)
+        }
         describedBy="otp-status"
         onChange={(value) => {
           setCode(value)
-          if (status === 'error') setStatus('idle')
+          if (status === 'error' || status === 'incomplete') setStatus('idle')
         }}
         onComplete={(value) => void verify(value)}
       />

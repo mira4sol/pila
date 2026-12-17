@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef } from 'react'
+import { useEffect, useLayoutEffect, useRef } from 'react'
 import type {
   ChangeEvent,
   ClipboardEvent,
@@ -56,6 +56,13 @@ export const OtpInput = ({
     box?.focus()
     box?.select()
   }
+
+  useEffect(() => {
+    if (!autoFocus || disabled) return
+    const first = boxes.current[0]
+    first?.focus()
+    first?.select()
+  }, [autoFocus, disabled])
 
   /** Writes digits starting at a box, then moves focus past them. */
   const fill = (start: number, digits: string) => {
@@ -134,6 +141,10 @@ export const OtpInput = ({
           e.preventDefault()
           focusBox(code().length)
           break
+        case 'Enter':
+          e.preventDefault()
+          e.currentTarget.form?.requestSubmit()
+          break
       }
     }
 
@@ -161,6 +172,7 @@ export const OtpInput = ({
             }}
             type="text"
             inputMode="numeric"
+            enterKeyHint={index === length - 1 ? 'done' : 'next'}
             pattern="[0-9]*"
             autoComplete={index === 0 ? 'one-time-code' : 'off'}
             autoFocus={autoFocus && index === 0}
@@ -176,7 +188,7 @@ export const OtpInput = ({
             className={cn(
               'h-14 w-full min-w-0 rounded-[14px] border text-center font-mono text-[22px] font-semibold caret-ac outline-none [transition:border-color_.15s,box-shadow_.15s,background_.15s] disabled:opacity-60 dt:h-[60px] dt:text-[24px]',
               invalid
-                ? 'border-rd bg-[rgba(255,93,85,.06)] text-rd'
+                ? 'border-rd bg-[rgba(255,93,85,.06)] text-rd focus:border-rd focus:shadow-[0_0_0_4px_var(--color-rds)]'
                 : digit
                   ? 'border-ln2 bg-s3 focus:border-ac focus:shadow-[0_0_0_4px_var(--color-acs)]'
                   : 'border-ln2 bg-s2 focus:border-ac focus:shadow-[0_0_0_4px_var(--color-acs)]',

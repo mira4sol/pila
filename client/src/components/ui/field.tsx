@@ -2,13 +2,13 @@ import type { ComponentProps, ReactNode } from 'react'
 import { ErrorText, Hint, Label } from '#/components/ui/typography'
 import { cn } from '#/lib/cn'
 
-/** Shared look of `.inp`; the error state wins over focus, like the original. */
+/** Shared look of `.inp`; both valid and invalid states keep a clear focus ring. */
 const controlClass = (invalid: boolean): string =>
   cn(
-    'min-h-[52px] w-full rounded-[14px] border py-[13px] pl-4 outline-none [transition:border-color_.15s]',
+    'min-h-[52px] w-full rounded-[14px] border py-[13px] pl-4 outline-none [transition:border-color_.15s,box-shadow_.15s]',
     invalid
-      ? 'border-rd bg-[rgba(255,93,85,.06)]'
-      : 'border-ln2 bg-s2 focus:border-ac',
+      ? 'border-rd bg-[rgba(255,93,85,.06)] focus:border-rd focus:shadow-[0_0_0_4px_var(--color-rds)]'
+      : 'border-ln2 bg-s2 focus:border-ac focus:shadow-[0_0_0_4px_var(--color-acs)]',
   )
 
 type InvalidProp = { readonly invalid?: boolean }

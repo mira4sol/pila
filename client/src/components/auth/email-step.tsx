@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import type { FormEvent } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import type { FormEvent, KeyboardEvent } from 'react'
 import { AuthHeading } from '#/components/auth/auth-heading'
 import { TermsNote } from '#/components/auth/terms-note'
 import { Button } from '#/components/ui/button'
@@ -19,18 +19,29 @@ type EmailStepProps = {
 
 /** Step 1: one email field for both new and returning users. */
 export const EmailStep = ({ initialEmail, onCodeSent }: EmailStepProps) => {
+  const inputRef = useRef<HTMLInputElement>(null)
   const [email, setEmail] = useState(initialEmail)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
 
-  // A form, so Enter on the field submits and the button shows progress.
-  const submit = async (e: FormEvent<HTMLFormElement>) => {
-    e.preventDefault()
+  useEffect(() => {
+    inputRef.current?.focus()
+  }, [])
+
+  const submitEmail = async (rawValue: string): Promise<void> => {
     if (busy) return
-    const value = email.trim().toLowerCase()
-    if (!value) return setError('Enter your email address.')
-    if (!isValidEmail(value))
-      return setError('That doesn’t look like an email address.')
+    const value = rawValue.trim().toLowerCase()
+    if (value !== email) setEmail(value)
+    if (!value) {
+      setError('Enter your email address.')
+      inputRef.current?.focus()
+      return
+    }
+    if (!isValidEmail(value)) {
+      setError('That doesn’t look like an email address.')
+      inputRef.current?.focus()
+      return
+    }
     setBusy(true)
     try {
       await requestSignInCode(value)
@@ -41,11 +52,23 @@ export const EmailStep = ({ initialEmail, onCodeSent }: EmailStepProps) => {
         errorMessage(cause, 'We couldn’t send a code just now. Try again.'),
       )
       setBusy(false)
+      inputRef.current?.focus()
     }
   }
 
+  const handleSubmit = (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault()
+    void submitEmail(inputRef.current?.value ?? email)
+  }
+
+  const handleKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (e.key !== 'Enter' || e.nativeEvent.isComposing) return
+    e.preventDefault()
+    void submitEmail(e.currentTarget.value)
+  }
+
   return (
-    <form noValidate onSubmit={submit}>
+    <form noValidate onSubmit={handleSubmit} aria-busy={busy || undefined}>
       <AuthHeading
         title="Welcome to Pila"
         subtitle="Log in or create your wallet with your email. We’ll send you a 6-digit code, no password needed."
@@ -53,11 +76,15 @@ export const EmailStep = ({ initialEmail, onCodeSent }: EmailStepProps) => {
       <Label htmlFor="auth-email">Email</Label>
       <div className="relative">
         <TextInput
+          ref={inputRef}
           id="auth-email"
+          name="email"
           type="email"
           inputMode="email"
           autoComplete="email"
           enterKeyHint="send"
+          required
+          aria-required="true"
           spellCheck={false}
           autoFocus
           placeholder="you@example.com"
@@ -66,10 +93,12 @@ export const EmailStep = ({ initialEmail, onCodeSent }: EmailStepProps) => {
           // readOnly, not disabled, so focus stays put while sending.
           readOnly={busy}
           aria-describedby={error ? 'auth-email-error' : undefined}
+          aria-errormessage={error ? 'auth-email-error' : undefined}
           onChange={(e) => {
             setEmail(e.currentTarget.value)
             if (error) setError('')
           }}
+          onKeyDown={handleKeyDown}
           className="pr-12"
         />
         <Icon

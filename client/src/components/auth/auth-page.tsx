@@ -30,14 +30,14 @@ export const AuthPage = ({ redirectTo }: AuthPageProps) => {
         className="pointer-events-none absolute -top-48 left-1/2 h-96 w-[640px] -translate-x-1/2 bg-[radial-gradient(closest-side,rgba(245,151,58,.16),transparent)] dt:hidden"
       />
       <div className="relative mx-auto flex min-h-dvh w-full max-w-[1200px] dt:grid dt:min-h-[min(780px,calc(100dvh-48px))] dt:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)] dt:gap-3 dt:rounded-[32px] dt:border dt:border-ln dt:bg-s1 dt:p-3 dt:shadow-[0_40px_120px_rgba(0,0,0,.55)]">
-        <section className="flex w-full flex-col px-5 pt-[max(20px,env(safe-area-inset-top))] pb-[max(20px,env(safe-area-inset-bottom))] dt:px-12 dt:py-9">
-          <div className="flex items-center gap-2.5">
+        <div className="flex w-full flex-col px-5 pt-[max(20px,env(safe-area-inset-top))] pb-[max(20px,env(safe-area-inset-bottom))] dt:px-12 dt:py-9">
+          <header className="flex items-center gap-2.5">
             <PilaMark className="size-8" />
             <span className="text-[20px] font-bold tracking-[-.02em]">
               Pila
             </span>
-          </div>
-          <main className="flex flex-1 items-center py-10">
+          </header>
+          <main aria-label="Sign in" className="flex flex-1 items-center py-10">
             <div
               key={step.name}
               className="mx-auto w-full max-w-[400px] animate-fade-up"
@@ -59,11 +59,11 @@ export const AuthPage = ({ redirectTo }: AuthPageProps) => {
               )}
             </div>
           </main>
-          <p className="flex items-center justify-center gap-1.5 text-[12px] text-mu2">
+          <footer className="flex items-center justify-center gap-1.5 text-[12px] text-mu">
             <Icon name="lock" className="size-3.5" />
             Custodial wallet secured by Pila on the Fiber Network
-          </p>
-        </section>
+          </footer>
+        </div>
         <AuthIllustration className="hidden dt:flex" />
       </div>
     </div>
