@@ -42,6 +42,7 @@ import {
 } from '#/lib/wallet-data'
 import { DESTINATION_ERRORS, isValidAddress } from '#/lib/withdraw'
 import type { WithdrawDestination } from '#/lib/withdraw'
+import { useActivityStore } from '#/stores/activity-store'
 import { useClockStore } from '#/stores/clock-store'
 import {
   isInvoiceReady,
@@ -54,6 +55,7 @@ import { useSessionStore } from '#/stores/session-store'
 import { useUiStore } from '#/stores/ui-store'
 import type { SheetView } from '#/stores/ui-store'
 import { useUserStore } from '#/stores/user-store'
+import { useWalletStore } from '#/stores/wallet-store'
 import type { AuthSession, CreateRecipientInput } from '#/types/api'
 import type { Country, Recipient, Transaction, TxKind } from '#/types/wallet'
 
@@ -61,6 +63,8 @@ const ui = () => useUiStore.getState()
 const flow = () => useFlowStore.getState()
 const account = () => useUserStore.getState()
 const session = () => useSessionStore.getState()
+const wallet = () => useWalletStore.getState()
+const activity = () => useActivityStore.getState()
 
 /* ---------- toasts & clipboard ---------- */
 
@@ -305,8 +309,10 @@ const submitWithdraw = async (
         body,
         idempotencyKey(WITHDRAW_SCOPE, body),
       )
+      const now = Date.now()
       queryClient.setQueryData(transferQuery(transfer.id).queryKey, transfer)
-      return transferToTx(transfer, Date.now())
+      activity().upsertTransfer(transfer, now)
+      return transferToTx(transfer, now)
     }
     case 'inv': {
       // The invoice carries its own amount; sending one could only disagree.
@@ -315,8 +321,10 @@ const submitWithdraw = async (
         body,
         idempotencyKey(WITHDRAW_SCOPE, body),
       )
+      const now = Date.now()
       queryClient.setQueryData(transferQuery(transfer.id).queryKey, transfer)
-      return transferToTx(transfer, Date.now())
+      activity().upsertTransfer(transfer, now)
+      return transferToTx(transfer, now)
     }
     case 'bank': {
       if (!recipient) return null
@@ -330,8 +338,10 @@ const submitWithdraw = async (
         body,
         idempotencyKey(WITHDRAW_SCOPE, body),
       )
+      const now = Date.now()
       queryClient.setQueryData(offrampQuery(offramp.id).queryKey, offramp)
-      return offrampToTx(offramp, Date.now())
+      activity().upsertOfframp(offramp, now)
+      return offrampToTx(offramp, now)
     }
     case 'l1':
     case null:
@@ -396,6 +406,7 @@ export const createDepositInvoice = async (): Promise<void> => {
       deposit,
       ...current.filter((x) => x.id !== deposit.id),
     ])
+    activity().upsertDeposit(deposit, Date.now())
     void queryClient.invalidateQueries({ queryKey: depositsQuery.queryKey })
     // The sheet moved on (closed, or a new deposit started) while this was in flight.
     if (token !== depositToken) return
@@ -514,6 +525,9 @@ const endSession = (): void => {
   if (ui().sheet.open) ui().closeSheet()
   ui().setScannerOpen(false)
   account().setKycBusy(false)
+  account().clearProfile()
+  wallet().clearWalletData()
+  activity().clearActivity()
   flow().resetWithdraw()
   flow().resetDeposit('sUSD')
   ui().setTxFilter('all')
@@ -535,6 +549,9 @@ export const expireSession = (): void => {
 /** Called once the emailed code is accepted. Serves sign-up and log-in. */
 export const completeSignIn = (auth: AuthSession): void => {
   session().signIn(auth.accessToken, auth.expiresIn)
+  account().setProfile(auth.user)
+  wallet().setOwner(auth.user.id)
+  activity().setOwner(auth.user.id)
   queryClient.setQueryData(meQuery.queryKey, auth.user)
   const first = userFromEmail(auth.user.email).name.split(' ')[0]
   notify(

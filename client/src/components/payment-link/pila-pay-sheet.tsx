@@ -14,7 +14,7 @@ import { ErrorText } from '#/components/ui/typography'
 import { useRates } from '#/hooks/use-rates'
 import { transferToTx } from '#/lib/activity'
 import { fromApiAsset, toNumber } from '#/lib/api-assets'
-import { assetAmount } from '#/lib/assets'
+import { assetAmount, balancesOf } from '#/lib/assets'
 import { cn } from '#/lib/cn'
 import { shorten, usd } from '#/lib/format'
 import {
@@ -29,8 +29,9 @@ import {
 } from '#/lib/http_requests/transfers.request'
 import { refreshMoney, transferQuery, walletTotalQuery } from '#/lib/queries'
 import { queryClient } from '#/lib/query-client'
-import { balancesOf } from '#/lib/wallet-data'
 import { notify, verifyIdentity, viewTransaction } from '#/stores/actions'
+import { useActivityStore } from '#/stores/activity-store'
+import { useWalletStore } from '#/stores/wallet-store'
 import type { DepositStatus, InvoicePreview, Transfer } from '#/types/api'
 import type { AssetSymbol, Transaction } from '#/types/wallet'
 
@@ -219,7 +220,10 @@ export const PilaPaySheet = ({
     ...walletTotalQuery,
     enabled: open,
   })
-  const balances = walletQuery.data ? balancesOf(walletQuery.data) : undefined
+  const storedBalances = useWalletStore((s) => s.balances)
+  const balances = walletQuery.data
+    ? balancesOf(walletQuery.data)
+    : (storedBalances ?? undefined)
 
   const liveTransferQuery = useQuery({
     ...transferQuery(activeTransfer?.id ?? ''),
@@ -339,6 +343,7 @@ export const PilaPaySheet = ({
       )
       settleIdempotencyKey(PAY_SCOPE)
       queryClient.setQueryData(transferQuery(transfer.id).queryKey, transfer)
+      useActivityStore.getState().upsertTransfer(transfer, Date.now())
       settledNotifiedRef.current = null
       setActiveTransfer(transfer)
       void refreshMoney()

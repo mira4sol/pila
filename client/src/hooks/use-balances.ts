@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import type { Balances } from '#/lib/assets'
 import { walletTotalQuery } from '#/lib/queries'
-import { balancesOf } from '#/lib/wallet-data'
+import { useWalletStore } from '#/stores/wallet-store'
 
 export type BalancesState = {
   /** undefined until the first load succeeds. */
@@ -12,14 +12,12 @@ export type BalancesState = {
 }
 
 export const useBalances = (): BalancesState => {
-  const { data, isPending, isError, refetch } = useQuery({
-    ...walletTotalQuery,
-    select: balancesOf,
-  })
+  const { isPending, isError, refetch } = useQuery(walletTotalQuery)
+  const balances = useWalletStore((s) => s.balances)
   return {
-    balances: data,
-    isLoading: isPending && !isError,
-    isError: isError && !data,
+    balances: balances ?? undefined,
+    isLoading: balances === null && isPending && !isError,
+    isError: balances === null && isError,
     retry: () => void refetch(),
   }
 }

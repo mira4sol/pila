@@ -22,6 +22,9 @@ import {
 import { getMe } from '#/lib/http_requests/users.request'
 import { getWalletTotal } from '#/lib/http_requests/wallet.request'
 import { queryClient } from '#/lib/query-client'
+import { useActivityStore } from '#/stores/activity-store'
+import { useUserStore } from '#/stores/user-store'
+import { useWalletStore } from '#/stores/wallet-store'
 import type { OfframpInput } from '#/types/api'
 
 /** Newest items fetched per activity source. */
@@ -59,20 +62,34 @@ const watchStatus = async <T extends { readonly status: string }>(
 
 export const meQuery = queryOptions({
   queryKey: ['me'],
-  queryFn: getMe,
+  queryFn: async () => {
+    const me = await getMe()
+    useUserStore.getState().setProfile(me)
+    useWalletStore.getState().setOwner(me.id)
+    useActivityStore.getState().setOwner(me.id)
+    return me
+  },
   staleTime: 30_000,
 })
 
 export const ratesQuery = queryOptions({
   queryKey: ['rates'],
-  queryFn: getRates,
+  queryFn: async () => {
+    const rates = await getRates()
+    useWalletStore.getState().setRates(rates, Date.now())
+    return rates
+  },
   staleTime: 30_000,
   refetchInterval: 60_000,
 })
 
 export const walletTotalQuery = queryOptions({
   queryKey: WALLET_TOTAL_KEY,
-  queryFn: getWalletTotal,
+  queryFn: async () => {
+    const total = await getWalletTotal()
+    useWalletStore.getState().setWalletTotal(total, Date.now())
+    return total
+  },
   refetchInterval: IDLE_POLL_MS,
 })
 
@@ -80,21 +97,33 @@ export const walletTotalQuery = queryOptions({
 
 export const depositsQuery = queryOptions({
   queryKey: [...ACTIVITY_KEY, 'deposits'],
-  queryFn: () => listDeposits({ limit: ACTIVITY_LIMIT }),
+  queryFn: async () => {
+    const deposits = await listDeposits({ limit: ACTIVITY_LIMIT })
+    useActivityStore.getState().setDeposits(deposits, Date.now())
+    return deposits
+  },
   refetchInterval: (query) =>
     query.state.data?.some(isLiveDeposit) ? LIVE_POLL_MS : IDLE_POLL_MS,
 })
 
 export const transfersQuery = queryOptions({
   queryKey: [...ACTIVITY_KEY, 'transfers'],
-  queryFn: () => listTransfers({ limit: ACTIVITY_LIMIT }),
+  queryFn: async () => {
+    const transfers = await listTransfers({ limit: ACTIVITY_LIMIT })
+    useActivityStore.getState().setTransfers(transfers, Date.now())
+    return transfers
+  },
   refetchInterval: (query) =>
     query.state.data?.some(isLiveTransfer) ? LIVE_POLL_MS : IDLE_POLL_MS,
 })
 
 export const offrampsQuery = queryOptions({
   queryKey: [...ACTIVITY_KEY, 'offramps'],
-  queryFn: () => listOfframps({ limit: ACTIVITY_LIMIT }),
+  queryFn: async () => {
+    const offramps = await listOfframps({ limit: ACTIVITY_LIMIT })
+    useActivityStore.getState().setOfframps(offramps, Date.now())
+    return offramps
+  },
   refetchInterval: (query) =>
     query.state.data?.some(isLiveOfframp) ? LIVE_POLL_MS : IDLE_POLL_MS,
 })
@@ -105,7 +134,11 @@ export const depositQuery = (id: string) => {
   const queryKey = ['deposit', id] as const
   return queryOptions({
     queryKey,
-    queryFn: () => watchStatus(queryKey, () => getDeposit(id)),
+    queryFn: async () => {
+      const deposit = await watchStatus(queryKey, () => getDeposit(id))
+      useActivityStore.getState().upsertDeposit(deposit, Date.now())
+      return deposit
+    },
     refetchInterval: (query) =>
       query.state.data && isLiveDeposit(query.state.data)
         ? DETAIL_POLL_MS
@@ -117,7 +150,11 @@ export const transferQuery = (id: string) => {
   const queryKey = ['transfer', id] as const
   return queryOptions({
     queryKey,
-    queryFn: () => watchStatus(queryKey, () => getTransfer(id)),
+    queryFn: async () => {
+      const transfer = await watchStatus(queryKey, () => getTransfer(id))
+      useActivityStore.getState().upsertTransfer(transfer, Date.now())
+      return transfer
+    },
     refetchInterval: (query) =>
       query.state.data && isLiveTransfer(query.state.data)
         ? DETAIL_POLL_MS
@@ -129,7 +166,11 @@ export const offrampQuery = (id: string) => {
   const queryKey = ['offramp', id] as const
   return queryOptions({
     queryKey,
-    queryFn: () => watchStatus(queryKey, () => getOfframp(id)),
+    queryFn: async () => {
+      const offramp = await watchStatus(queryKey, () => getOfframp(id))
+      useActivityStore.getState().upsertOfframp(offramp, Date.now())
+      return offramp
+    },
     refetchInterval: (query) =>
       query.state.data && isLiveOfframp(query.state.data)
         ? DETAIL_POLL_MS

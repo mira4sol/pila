@@ -1,4 +1,6 @@
+import { fromApiAsset, toNumber } from '#/lib/api-assets'
 import { formatNumber } from '#/lib/format'
+import type { WalletTotal } from '#/types/api'
 import type { AssetInfo, AssetSymbol } from '#/types/wallet'
 
 export const ASSETS = {
@@ -16,6 +18,17 @@ export const ASSET_ORDER = [
 ] as const satisfies readonly AssetSymbol[]
 
 export type Balances = Record<AssetSymbol, number>
+
+const EMPTY_BALANCES: Balances = { sUSD: 0, rUSD: 0, cWBTC: 0, CKB: 0 }
+
+export const balancesOf = (total: WalletTotal): Balances =>
+  total.assets.reduce<Balances>(
+    (balances, a) => ({
+      ...balances,
+      [fromApiAsset(a.asset)]: toNumber(a.amount) ?? 0,
+    }),
+    EMPTY_BALANCES,
+  )
 
 export const formatAsset = (n: number, s: AssetSymbol): string =>
   formatNumber(n, ASSETS[s].decimals)

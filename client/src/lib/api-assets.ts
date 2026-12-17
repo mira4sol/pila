@@ -15,6 +15,16 @@ const FROM_API = {
   CKB: 'CKB',
 } as const satisfies Record<ApiAssetSymbol, AssetSymbol>
 
+const API_ASSET_SYMBOLS = [
+  'SUSD',
+  'RUSD',
+  'cWBTC',
+  'CKB',
+] as const satisfies readonly ApiAssetSymbol[]
+
+export const isApiAssetSymbol = (value: unknown): value is ApiAssetSymbol =>
+  API_ASSET_SYMBOLS.some((symbol) => symbol === value)
+
 /** The app shows sUSD / rUSD; the API names them SUSD / RUSD. */
 export const toApiAsset = (asset: AssetSymbol): ApiAssetSymbol => TO_API[asset]
 

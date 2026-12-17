@@ -1,12 +1,5 @@
 import { useQueries, useQuery } from '@tanstack/react-query'
-import {
-  depositToTx,
-  mergeActivity,
-  offrampToTx,
-  parseActivityId,
-  transferToTx,
-  withExpiry,
-} from '#/lib/activity'
+import { parseActivityId, withExpiry } from '#/lib/activity'
 import {
   depositQuery,
   depositsQuery,
@@ -15,8 +8,12 @@ import {
   transferQuery,
   transfersQuery,
 } from '#/lib/queries'
+import {
+  findTransactionById,
+  hasLoadedActivity,
+  useActivityStore,
+} from '#/stores/activity-store'
 import { useNow } from '#/stores/clock-store'
-import type { Deposit, Offramp, Transfer } from '#/types/api'
 import type { Transaction } from '#/types/wallet'
 
 export type ActivityState = {
@@ -27,45 +24,41 @@ export type ActivityState = {
   readonly retry: () => void
 }
 
-type ListResult<T> = {
-  readonly data: T | undefined
-  readonly dataUpdatedAt: number
+type QueryStatusSummary = {
   readonly isError: boolean
-  readonly refetch: () => Promise<unknown>
+  readonly retry: () => void
 }
 
-const combineActivity = ([deposits, transfers, offramps]: [
-  ListResult<readonly Deposit[]>,
-  ListResult<readonly Transfer[]>,
-  ListResult<readonly Offramp[]>,
-]): ActivityState => {
-  const results = [deposits, transfers, offramps]
-  const ready = results.every((r) => r.data !== undefined)
-  return {
-    txs: mergeActivity(
-      { data: deposits.data ?? [], checkedAt: deposits.dataUpdatedAt },
-      { data: transfers.data ?? [], checkedAt: transfers.dataUpdatedAt },
-      { data: offramps.data ?? [], checkedAt: offramps.dataUpdatedAt },
-    ),
-    isLoading: !ready && !results.some((r) => r.isError),
-    isError: !ready && results.some((r) => r.isError),
-    retry: () => results.forEach((r) => void r.refetch()),
-  }
-}
+const combineStatus = (
+  results: readonly {
+    readonly isError: boolean
+    readonly refetch: () => Promise<unknown>
+  }[],
+): QueryStatusSummary => ({
+  isError: results.some((r) => r.isError),
+  retry: () => results.forEach((r) => void r.refetch()),
+})
 
-/** Deposits, transfers and bank withdrawals as one list, kept fresh by polling. */
+/** Deposits, transfers and bank withdrawals as one persisted list, kept fresh by polling. */
 export const useActivity = (): ActivityState => {
   const now = useNow()
-  const merged = useQueries({
+  const { isError, retry } = useQueries({
     queries: [depositsQuery, transfersQuery, offrampsQuery],
-    combine: combineActivity,
+    combine: combineStatus,
   })
-  return { ...merged, txs: merged.txs.map((tx) => withExpiry(tx, now)) }
+  const transactions = useActivityStore((s) => s.transactions)
+  const hasLoaded = useActivityStore(hasLoadedActivity)
+  return {
+    txs: transactions.map((tx) => withExpiry(tx, now)),
+    isLoading: !hasLoaded && !isError,
+    isError: !hasLoaded && isError,
+    retry,
+  }
 }
 
 /**
  * One transaction by its activity id, watched closely while it is in flight.
- * Falls back to the list copy until its own request returns.
+ * Reads from the persisted activity store so details stay available offline.
  */
 export const useTransaction = (
   txId: string | null,
@@ -73,54 +66,25 @@ export const useTransaction = (
   const now = useNow()
   const parsed = txId ? parseActivityId(txId) : null
   const id = parsed?.id ?? ''
-  const deposit = useQuery({
+  useQuery({
     ...depositQuery(id),
     enabled: parsed?.source === 'dep',
   })
-  const transfer = useQuery({
+  useQuery({
     ...transferQuery(id),
     enabled: parsed?.source === 'trf',
   })
-  const offramp = useQuery({
+  useQuery({
     ...offrampQuery(id),
     enabled: parsed?.source === 'off',
   })
-  const deposits = useQuery({ ...depositsQuery, enabled: false })
-  const transfers = useQuery({ ...transfersQuery, enabled: false })
-  const offramps = useQuery({ ...offrampsQuery, enabled: false })
-  if (!parsed) return undefined
-
-  const pick = (): Transaction | undefined => {
-    switch (parsed.source) {
-      case 'dep': {
-        const data = deposit.data ?? deposits.data?.find((d) => d.id === id)
-        return (
-          data &&
-          depositToTx(data, deposit.dataUpdatedAt || deposits.dataUpdatedAt)
-        )
-      }
-      case 'trf': {
-        const data = transfer.data ?? transfers.data?.find((t) => t.id === id)
-        return (
-          data &&
-          transferToTx(data, transfer.dataUpdatedAt || transfers.dataUpdatedAt)
-        )
-      }
-      case 'off': {
-        const data = offramp.data ?? offramps.data?.find((o) => o.id === id)
-        return (
-          data &&
-          offrampToTx(data, offramp.dataUpdatedAt || offramps.dataUpdatedAt)
-        )
-      }
-    }
-  }
-  const tx = pick()
+  const tx = useActivityStore((s) => findTransactionById(s.transactions, txId))
   return tx && withExpiry(tx, now)
 }
 
 /** When the deposit invoices were last checked, for "Checked 3s ago". */
 export const useDepositsCheckedAt = (): number => {
-  const { dataUpdatedAt } = useQuery(depositsQuery)
-  return dataUpdatedAt || Date.now()
+  useQuery(depositsQuery)
+  const updatedAt = useActivityStore((s) => s.depositsUpdatedAt)
+  return updatedAt || Date.now()
 }

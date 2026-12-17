@@ -1,0 +1,251 @@
+import { create } from 'zustand'
+import { persist } from 'zustand/middleware'
+import { activityId, mergeActivity } from '#/lib/activity'
+import {
+  isArrayOf,
+  isFiniteNumber,
+  isNullableString,
+  isRecord,
+  safeJsonStorage,
+} from '#/lib/persist'
+import { isDeposit, isOfframp, isTransfer } from '#/lib/persist-guards'
+import type { Deposit, Offramp, Transfer } from '#/types/api'
+import type { Transaction } from '#/types/wallet'
+
+type PersistedActivitySlice = {
+  readonly ownerId: string | null
+  readonly deposits: readonly Deposit[]
+  readonly depositsUpdatedAt: number
+  readonly transfers: readonly Transfer[]
+  readonly transfersUpdatedAt: number
+  readonly offramps: readonly Offramp[]
+  readonly offrampsUpdatedAt: number
+}
+
+type ActivityStoreState = PersistedActivitySlice & {
+  /** Per-item poll timestamps so detail views show accurate "Checked Xs ago". */
+  readonly checkedAtById: Readonly<Record<string, number | undefined>>
+  /** Merged deposits, transfers and off-ramps, newest first. */
+  readonly transactions: readonly Transaction[]
+  setOwner: (ownerId: string) => void
+  setDeposits: (deposits: readonly Deposit[], updatedAt?: number) => void
+  setTransfers: (transfers: readonly Transfer[], updatedAt?: number) => void
+  setOfframps: (offramps: readonly Offramp[], updatedAt?: number) => void
+  upsertDeposit: (deposit: Deposit, updatedAt?: number) => void
+  upsertTransfer: (transfer: Transfer, updatedAt?: number) => void
+  upsertOfframp: (offramp: Offramp, updatedAt?: number) => void
+  clearActivity: () => void
+}
+
+const EMPTY_ACTIVITY: PersistedActivitySlice &
+  Pick<ActivityStoreState, 'checkedAtById' | 'transactions'> = {
+  ownerId: null,
+  deposits: [],
+  depositsUpdatedAt: 0,
+  transfers: [],
+  transfersUpdatedAt: 0,
+  offramps: [],
+  offrampsUpdatedAt: 0,
+  checkedAtById: {},
+  transactions: [],
+}
+
+const buildTransactions = (
+  slice: Pick<
+    PersistedActivitySlice,
+    | 'deposits'
+    | 'depositsUpdatedAt'
+    | 'transfers'
+    | 'transfersUpdatedAt'
+    | 'offramps'
+    | 'offrampsUpdatedAt'
+  >,
+  checkedAtById: Readonly<Record<string, number | undefined>>,
+): readonly Transaction[] => {
+  const merged = mergeActivity(
+    { data: slice.deposits, checkedAt: slice.depositsUpdatedAt },
+    { data: slice.transfers, checkedAt: slice.transfersUpdatedAt },
+    { data: slice.offramps, checkedAt: slice.offrampsUpdatedAt },
+  )
+  return merged.map((tx) => {
+    const detailAt = checkedAtById[tx.id]
+    return detailAt !== undefined && detailAt > tx.checkedAt
+      ? { ...tx, checkedAt: detailAt }
+      : tx
+  })
+}
+
+const upsertItem = <T extends { readonly id: string }>(
+  list: readonly T[],
+  item: T,
+): readonly T[] =>
+  list.some((existing) => existing.id === item.id)
+    ? list.map((existing) => (existing.id === item.id ? item : existing))
+    : [item, ...list]
+
+const hydrateActivity = (
+  persisted: unknown,
+  current: ActivityStoreState,
+): ActivityStoreState => {
+  if (!isRecord(persisted)) return current
+  const ownerId = isNullableString(persisted.ownerId) ? persisted.ownerId : null
+  const deposits = isArrayOf(persisted.deposits, isDeposit)
+    ? persisted.deposits
+    : []
+  const depositsUpdatedAt = isFiniteNumber(persisted.depositsUpdatedAt)
+    ? persisted.depositsUpdatedAt
+    : 0
+  const transfers = isArrayOf(persisted.transfers, isTransfer)
+    ? persisted.transfers
+    : []
+  const transfersUpdatedAt = isFiniteNumber(persisted.transfersUpdatedAt)
+    ? persisted.transfersUpdatedAt
+    : 0
+  const offramps = isArrayOf(persisted.offramps, isOfframp)
+    ? persisted.offramps
+    : []
+  const offrampsUpdatedAt = isFiniteNumber(persisted.offrampsUpdatedAt)
+    ? persisted.offrampsUpdatedAt
+    : 0
+
+  const slice: PersistedActivitySlice = {
+    ownerId,
+    deposits,
+    depositsUpdatedAt,
+    transfers,
+    transfersUpdatedAt,
+    offramps,
+    offrampsUpdatedAt,
+  }
+
+  return {
+    ...current,
+    ...slice,
+    checkedAtById: {},
+    transactions: buildTransactions(slice, {}),
+  }
+}
+
+export const useActivityStore = create<ActivityStoreState>()(
+  persist(
+    (set) => ({
+      ...EMPTY_ACTIVITY,
+
+      setOwner: (ownerId) =>
+        set((s) =>
+          s.ownerId !== null && s.ownerId !== ownerId
+            ? { ...EMPTY_ACTIVITY, ownerId }
+            : { ownerId },
+        ),
+
+      setDeposits: (deposits, updatedAt = Date.now()) =>
+        set((s) => {
+          const next = { ...s, deposits, depositsUpdatedAt: updatedAt }
+          return {
+            deposits,
+            depositsUpdatedAt: updatedAt,
+            transactions: buildTransactions(next, s.checkedAtById),
+          }
+        }),
+
+      setTransfers: (transfers, updatedAt = Date.now()) =>
+        set((s) => {
+          const next = { ...s, transfers, transfersUpdatedAt: updatedAt }
+          return {
+            transfers,
+            transfersUpdatedAt: updatedAt,
+            transactions: buildTransactions(next, s.checkedAtById),
+          }
+        }),
+
+      setOfframps: (offramps, updatedAt = Date.now()) =>
+        set((s) => {
+          const next = { ...s, offramps, offrampsUpdatedAt: updatedAt }
+          return {
+            offramps,
+            offrampsUpdatedAt: updatedAt,
+            transactions: buildTransactions(next, s.checkedAtById),
+          }
+        }),
+
+      upsertDeposit: (deposit, updatedAt = Date.now()) =>
+        set((s) => {
+          const deposits = upsertItem(s.deposits, deposit)
+          const checkedAtById = {
+            ...s.checkedAtById,
+            [activityId('dep', deposit.id)]: updatedAt,
+          }
+          const next = { ...s, deposits }
+          return {
+            deposits,
+            checkedAtById,
+            transactions: buildTransactions(next, checkedAtById),
+          }
+        }),
+
+      upsertTransfer: (transfer, updatedAt = Date.now()) =>
+        set((s) => {
+          const transfers = upsertItem(s.transfers, transfer)
+          const checkedAtById = {
+            ...s.checkedAtById,
+            [activityId('trf', transfer.id)]: updatedAt,
+          }
+          const next = { ...s, transfers }
+          return {
+            transfers,
+            checkedAtById,
+            transactions: buildTransactions(next, checkedAtById),
+          }
+        }),
+
+      upsertOfframp: (offramp, updatedAt = Date.now()) =>
+        set((s) => {
+          const offramps = upsertItem(s.offramps, offramp)
+          const checkedAtById = {
+            ...s.checkedAtById,
+            [activityId('off', offramp.id)]: updatedAt,
+          }
+          const next = { ...s, offramps }
+          return {
+            offramps,
+            checkedAtById,
+            transactions: buildTransactions(next, checkedAtById),
+          }
+        }),
+
+      clearActivity: () => set(EMPTY_ACTIVITY),
+    }),
+    {
+      name: 'pila-activity',
+      version: 1,
+      storage: safeJsonStorage,
+      partialize: (s): PersistedActivitySlice => ({
+        ownerId: s.ownerId,
+        deposits: s.deposits,
+        depositsUpdatedAt: s.depositsUpdatedAt,
+        transfers: s.transfers,
+        transfersUpdatedAt: s.transfersUpdatedAt,
+        offramps: s.offramps,
+        offrampsUpdatedAt: s.offrampsUpdatedAt,
+      }),
+      merge: hydrateActivity,
+    },
+  ),
+)
+
+/** True once all three activity sources have loaded at least once (including hydrated cache). */
+export const hasLoadedActivity = (
+  state: Pick<
+    ActivityStoreState,
+    'depositsUpdatedAt' | 'transfersUpdatedAt' | 'offrampsUpdatedAt'
+  >,
+): boolean =>
+  state.depositsUpdatedAt > 0 &&
+  state.transfersUpdatedAt > 0 &&
+  state.offrampsUpdatedAt > 0
+
+export const findTransactionById = (
+  transactions: readonly Transaction[],
+  txId: string | null,
+): Transaction | undefined =>
+  txId ? transactions.find((tx) => tx.id === txId) : undefined
