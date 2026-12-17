@@ -1,7 +1,19 @@
+import { ASSETS } from '#/lib/assets'
 import { PATTERNS } from '#/lib/constants'
 import { shorten } from '#/lib/format'
 import type { IconName } from '#/types/icon'
-import type { Recipient } from '#/types/wallet'
+import type { AssetSymbol, Recipient } from '#/types/wallet'
+
+/** Display-only bank cash-out fee rate (0.9%). */
+export const BANK_WITHDRAW_FEE_RATE = 0.009
+export const BANK_WITHDRAW_FEE_LABEL = '0.9%'
+
+/** Bank cash-out fee in the sending asset, rounded up to its decimal precision. */
+export const bankWithdrawFee = (amount: number, asset: AssetSymbol): number => {
+  if (!(amount > 0)) return 0
+  const m = 10 ** ASSETS[asset].decimals
+  return Math.ceil(amount * BANK_WITHDRAW_FEE_RATE * m - 1e-9) / m
+}
 
 export type WithdrawDestination = 'user' | 'inv' | 'l1' | 'bank'
 

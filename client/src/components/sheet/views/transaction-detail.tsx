@@ -1,6 +1,7 @@
 import { AssetIcon } from '#/components/assets/asset-icon'
 import { CodeBox } from '#/components/sheet/parts/panels'
 import { SmallQr } from '#/components/sheet/parts/qr'
+import { feeText } from '#/components/sheet/parts/withdraw-quote'
 import { TxBadge, TxStatusPill } from '#/components/transactions/tx-status'
 import { CheckingStatus, TxSteps } from '#/components/transactions/tx-steps'
 import { Button, ButtonStack } from '#/components/ui/button'
@@ -10,7 +11,6 @@ import { SummaryList } from '#/components/ui/summary-list'
 import type { SummaryRow } from '#/components/ui/summary-list'
 import { Note } from '#/components/ui/typography'
 import { useUsdValue } from '#/hooks/use-rates'
-import { assetAmount } from '#/lib/assets'
 import { cn } from '#/lib/cn'
 import {
   countdown,
@@ -145,7 +145,10 @@ const TransactionInfo = ({ tx }: { readonly tx: Transaction }) => {
           ['Type', txTitle(tx)],
           [isIncoming(tx) ? 'From' : 'To', counterparty(tx)],
           ['Date', formatDateTime(tx.ts)],
-          ['Fee', tx.fee ? assetAmount(tx.fee, tx.asset) : 'Free'],
+          [
+            'Fee',
+            feeText(tx.fee, tx.asset, tx.kind === 'bank' ? 'bank' : null),
+          ],
           payout?.country === 'NG'
             ? ['Rate', `$1 = ₦${formatNumber(payout.rate, 2)}`]
             : null,

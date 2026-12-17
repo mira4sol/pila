@@ -4,7 +4,7 @@ import { assetAmount } from '#/lib/assets'
 import { ApiError } from '#/lib/http-client'
 import { previewInvoice } from '#/lib/http_requests/transfers.request'
 import { readBalances } from '#/lib/wallet-data'
-import { looksLikeInvoice } from '#/lib/withdraw'
+import { bankWithdrawFee, looksLikeInvoice } from '#/lib/withdraw'
 import type { WithdrawDestination } from '#/lib/withdraw'
 import type { InvoicePreview } from '#/types/api'
 import type {
@@ -253,8 +253,11 @@ export const isInvoiceReady = (withdraw: WithdrawFlow): boolean => {
   return p?.status === 'ok' && p.invoice === withdraw.invoice.trim() && !p.error
 }
 
-/** Network fee for this withdrawal, in its asset: only Fiber invoices carry one. */
-export const withdrawFeeOf = (withdraw: WithdrawFlow): number =>
-  withdraw.dest === 'inv' && withdraw.parsed?.status === 'ok'
-    ? withdraw.parsed.meta.fee
-    : 0
+/** Fee for this withdrawal in its asset: network fee for Fiber invoices, 0.9% for bank payouts. */
+export const withdrawFeeOf = (withdraw: WithdrawFlow): number => {
+  if (withdraw.dest === 'inv' && withdraw.parsed?.status === 'ok')
+    return withdraw.parsed.meta.fee
+  if (withdraw.dest === 'bank')
+    return bankWithdrawFee(parseFloat(withdraw.amount), withdraw.asset)
+  return 0
+}

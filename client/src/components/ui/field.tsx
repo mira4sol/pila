@@ -56,6 +56,7 @@ export const Select = ({
 }: ComponentProps<'select'> & InvalidProp) => (
   <select
     className={cn(controlClass(invalid), 'select-chevron', className)}
+    aria-invalid={invalid || undefined}
     {...rest}
   />
 )

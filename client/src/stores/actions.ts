@@ -40,7 +40,12 @@ import {
   readRecipients,
   readTransaction,
 } from '#/lib/wallet-data'
-import { DESTINATION_ERRORS, isValidAddress } from '#/lib/withdraw'
+import {
+  BANK_WITHDRAW_FEE_RATE,
+  DESTINATION_ERRORS,
+  bankWithdrawFee,
+  isValidAddress,
+} from '#/lib/withdraw'
 import type { WithdrawDestination } from '#/lib/withdraw'
 import { useActivityStore } from '#/stores/activity-store'
 import { useClockStore } from '#/stores/clock-store'
@@ -281,15 +286,26 @@ export const saveRecipient = async (
 export const currentWithdrawFee = (): number => withdrawFeeOf(flow().withdraw)
 
 export const setMaxAmount = (): void => {
-  const { asset } = flow().withdraw
+  const { asset, dest } = flow().withdraw
   const balance = readBalances()?.[asset]
   if (balance === undefined) return
   const { decimals } = ASSETS[asset]
   const m = 10 ** decimals
-  const max = Math.max(
-    0,
-    Math.floor((balance - currentWithdrawFee()) * m + 1e-9) / m,
-  )
+  let max: number
+  if (dest === 'bank') {
+    max = Math.max(
+      0,
+      Math.floor((balance / (1 + BANK_WITHDRAW_FEE_RATE)) * m + 1e-9) / m,
+    )
+    while (max > 0 && max + bankWithdrawFee(max, asset) > balance + 1e-12) {
+      max = Math.max(0, Math.round((max - 1 / m) * m) / m)
+    }
+  } else {
+    max = Math.max(
+      0,
+      Math.floor((balance - currentWithdrawFee()) * m + 1e-9) / m,
+    )
+  }
   flow().patchWithdraw({ amount: max ? max.toFixed(decimals) : '0' })
 }
 

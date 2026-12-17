@@ -48,7 +48,7 @@ export const WithdrawReviewView = () => {
             ? ['For', parsed.meta.description || 'No description']
             : null,
           recipient ? ['Account', info.value] : null,
-          ['Fee', feeText(quote.fee, asset)],
+          ['Fee', feeText(quote.fee, asset, dest)],
           rateRow(recipient, quote.rate),
           ['They receive', quote.receive],
           ['Arrives', withdrawEta(dest, recipient)],

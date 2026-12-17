@@ -1,5 +1,6 @@
 import { fromApiAsset, toNumber } from '#/lib/api-assets'
 import { stageFor, stagesOf } from '#/lib/transactions'
+import { bankWithdrawFee } from '#/lib/withdraw'
 import type {
   Deposit,
   DepositStatus,
@@ -143,15 +144,17 @@ const offrampPayout = (o: Offramp): BankPayout => ({
   receive: toNumber(o.fiat.amount) ?? 0,
 })
 
-export const offrampToTx = (o: Offramp, checkedAt: number): Transaction =>
-  build(
+export const offrampToTx = (o: Offramp, checkedAt: number): Transaction => {
+  const asset = fromApiAsset(o.asset)
+  const amount = toNumber(o.amount)
+  return build(
     {
       id: activityId('off', o.id),
       ref: o.reference,
       kind: 'bank',
-      asset: fromApiAsset(o.asset),
-      amount: toNumber(o.amount),
-      fee: 0,
+      asset,
+      amount,
+      fee: amount ? bankWithdrawFee(amount, asset) : 0,
       ts: Date.parse(o.createdAt),
       status: OFFRAMP_STATUS[o.status],
       checkedAt,
@@ -160,6 +163,7 @@ export const offrampToTx = (o: Offramp, checkedAt: number): Transaction =>
     },
     OFFRAMP_STAGE[o.status],
   )
+}
 
 /* ---------- merged list ---------- */
 
