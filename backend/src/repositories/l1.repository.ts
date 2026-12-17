@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, isNotNull, isNull, lt } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lt, or, sql } from 'drizzle-orm';
 import type { AssetSymbol } from '../config/assets.js';
 import type { DbOrTx } from '../db/client.js';
 import { l1DepositAddresses, l1Deposits, type L1Deposit, type L1DepositAddress } from '../db/schema.js';
@@ -48,8 +48,53 @@ export const insertDepositAddress = async (
   return stored;
 };
 
-export const listDepositAddresses = async (db: DbOrTx): Promise<L1DepositAddress[]> =>
-  db.select().from(l1DepositAddresses).orderBy(asc(l1DepositAddresses.createdAt));
+/** The user opened their deposit address: keeps it on the fast scan for the watch window. */
+export const touchDepositAddressWatch = async (db: DbOrTx, id: string): Promise<void> => {
+  await db.update(l1DepositAddresses).set({ watchedAt: new Date() }).where(eq(l1DepositAddresses.id, id));
+};
+
+export const markDepositAddressScanned = async (db: DbOrTx, id: string): Promise<void> => {
+  await db.update(l1DepositAddresses).set({ scannedAt: new Date() }).where(eq(l1DepositAddresses.id, id));
+};
+
+/** Users with a deposit still moving: pending confirmations, or credited but not yet swept. */
+const usersWithDepositsInFlight = (db: DbOrTx) =>
+  db
+    .select({ userId: l1Deposits.userId })
+    .from(l1Deposits)
+    .where(or(eq(l1Deposits.status, 'pending'), and(eq(l1Deposits.status, 'credited'), isNull(l1Deposits.sweptAt))));
+
+/** Addresses scanned on every poll: opened since `watchedSince`, or with a deposit in flight. */
+export const listHotDepositAddresses = async (db: DbOrTx, watchedSince: Date): Promise<L1DepositAddress[]> =>
+  db
+    .select()
+    .from(l1DepositAddresses)
+    .where(
+      or(
+        gte(l1DepositAddresses.watchedAt, watchedSince),
+        inArray(l1DepositAddresses.userId, usersWithDepositsInFlight(db)),
+      ),
+    );
+
+/** Up to `limit` addresses not scanned since `scannedBefore`, never-scanned and oldest first. */
+export const listIdleDepositAddressesDue = async (
+  db: DbOrTx,
+  options: { scannedBefore: Date; limit: number },
+): Promise<L1DepositAddress[]> =>
+  db
+    .select()
+    .from(l1DepositAddresses)
+    .where(or(isNull(l1DepositAddresses.scannedAt), lt(l1DepositAddresses.scannedAt, options.scannedBefore)))
+    .orderBy(sql`${l1DepositAddresses.scannedAt} asc nulls first`, asc(l1DepositAddresses.createdAt))
+    .limit(options.limit);
+
+export const countIdleDepositAddressesDue = async (db: DbOrTx, scannedBefore: Date): Promise<number> => {
+  const [row] = await db
+    .select({ count: sql<number>`count(*)::int` })
+    .from(l1DepositAddresses)
+    .where(or(isNull(l1DepositAddresses.scannedAt), lt(l1DepositAddresses.scannedAt, scannedBefore)));
+  return row?.count ?? 0;
+};
 
 /** Records a cell seen at a deposit address; a cell already recorded is left as it is. */
 export const insertL1DepositIfAbsent = async (db: DbOrTx, values: NewL1Deposit): Promise<void> => {

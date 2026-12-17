@@ -52,6 +52,12 @@ const envSchema = z.object({
   /** Blocks on top of an L1 deposit (or withdrawal) before it counts as final. */
   L1_CONFIRMATIONS: z.coerce.number().int().min(1).default(6),
   L1_POLL_INTERVAL_MS: z.coerce.number().int().positive().default(15_000),
+  /** How long after the user last opened their deposit address it is scanned on every poll. */
+  L1_WATCH_WINDOW_MS: z.coerce.number().int().positive().default(30 * 60_000),
+  /** Addresses nobody is watching are rescanned at most this often... */
+  L1_IDLE_SCAN_INTERVAL_MS: z.coerce.number().int().positive().default(10 * 60_000),
+  /** ...and at most this many of them per poll, so the RPC load stays flat as users grow. */
+  L1_IDLE_SCAN_BATCH: z.coerce.number().int().positive().default(50),
   /** Keeps a funded public channel open per asset (see config/liquidity.ts). */
   CHANNEL_KEEPER_ENABLED: z.stringbool().default(true),
   CHANNEL_KEEPER_INTERVAL_MS: z.coerce.number().int().positive().default(60_000),
@@ -130,6 +136,9 @@ export const config = {
     seed: env.L1_WALLET_SEED ? env.L1_WALLET_SEED.replace(/^0x/i, '').toLowerCase() : null,
     confirmations: env.L1_CONFIRMATIONS,
     pollIntervalMs: env.L1_POLL_INTERVAL_MS,
+    watchWindowMs: env.L1_WATCH_WINDOW_MS,
+    idleScanIntervalMs: env.L1_IDLE_SCAN_INTERVAL_MS,
+    idleScanBatch: env.L1_IDLE_SCAN_BATCH,
   },
   deposits: { inboundCheck: env.DEPOSIT_INBOUND_CHECK },
   channelKeeper: {

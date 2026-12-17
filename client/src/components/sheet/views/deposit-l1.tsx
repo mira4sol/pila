@@ -19,6 +19,9 @@ import type { L1Deposit } from '#/types/api'
 /** Faster than the idle poll: the user is looking at this screen, waiting for their deposit. */
 const WATCH_POLL_MS = 5_000
 
+/** Re-announces the watch before the server's 30-minute window runs out. */
+const WATCH_RENEW_MS = 10 * 60_000
+
 const L1_OFF_MESSAGE =
   'Nervos address deposits are not available right now. Use a Fiber invoice instead.'
 
@@ -61,7 +64,10 @@ const AddressSkeleton = () => (
 
 /** Deposit step 2 for L1: the user's own CKB testnet address, watched for incoming cells. */
 export const DepositL1View = () => {
-  const address = useQuery(l1AddressQuery)
+  const address = useQuery({
+    ...l1AddressQuery,
+    refetchInterval: WATCH_RENEW_MS,
+  })
   const deposits = useQuery({
     ...l1DepositsQuery,
     refetchInterval: WATCH_POLL_MS,

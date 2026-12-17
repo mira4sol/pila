@@ -36,7 +36,11 @@ import {
   findL1DepositForUser,
   insertDepositAddress,
   insertL1DepositIfAbsent,
-  listDepositAddresses,
+  countIdleDepositAddressesDue,
+  listHotDepositAddresses,
+  listIdleDepositAddressesDue,
+  markDepositAddressScanned,
+  touchDepositAddressWatch,
   listL1DepositsForUser,
   listSweepsInFlight,
   listUnsweptCredited,
@@ -77,9 +81,13 @@ const requireL1 = (): void => {
 export const getDepositAddress = async (userId: string): Promise<L1DepositAddress> => {
   requireL1();
   const existing = await findDepositAddressByUser(db, userId);
-  if (existing) return existing;
+  if (existing) {
+    await touchDepositAddressWatch(db, existing.id);
+    return existing;
+  }
   const { address, lock } = await signerAddress(userDepositSigner(userId));
   const stored = await insertDepositAddress(db, { userId, address, lockArgs: lock.args });
+  await touchDepositAddressWatch(db, stored.id);
   logger.info({ userId, address: stored.address }, 'L1 deposit address created');
   return stored;
 };
@@ -215,11 +223,35 @@ const checkSweeps = async (): Promise<void> => {
   }
 };
 
+/**
+ * Which deposit addresses this poll scans. Checking every address on every poll costs one RPC call
+ * per user, so only "hot" addresses get that: opened in the last watch window, or holding a deposit
+ * that is still confirming or unswept. Every other address is rescanned round-robin, oldest first,
+ * a capped batch per poll, which keeps the load flat however many users there are.
+ */
+const addressesToScan = async (): Promise<L1DepositAddress[]> => {
+  const now = Date.now();
+  const { watchWindowMs, idleScanIntervalMs, idleScanBatch } = config.l1;
+  const scannedBefore = new Date(now - idleScanIntervalMs);
+  const [hot, idle] = await Promise.all([
+    listHotDepositAddresses(db, new Date(now - watchWindowMs)),
+    listIdleDepositAddressesDue(db, { scannedBefore, limit: idleScanBatch }),
+  ]);
+  if (idle.length === idleScanBatch) {
+    const due = await countIdleDepositAddressesDue(db, scannedBefore);
+    // More addresses are due than one poll takes: idle users wait longer than the interval.
+    if (due > idleScanBatch * 4) logger.warn({ due, batch: idleScanBatch }, 'L1 idle scan backlog');
+  }
+  const byId = new Map([...hot, ...idle].map((address) => [address.id, address]));
+  return [...byId.values()];
+};
+
 export const scanL1Deposits = async (): Promise<void> => {
   const tip = await getTipBlockNumber();
-  for (const address of await listDepositAddresses(db)) {
+  for (const address of await addressesToScan()) {
     try {
       await scanAddress(address, tip);
+      await markDepositAddressScanned(db, address.id);
     } catch (err) {
       logger.error({ err, userId: address.userId }, 'L1 deposit scan failed for address');
     }

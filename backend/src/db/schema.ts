@@ -295,11 +295,17 @@ export const l1DepositAddresses = pgTable(
     address: text('address').notNull(),
     /** Secp256k1/blake160 lock args (0x + 20 bytes): what deposits and transfers are matched on. */
     lockArgs: text('lock_args').notNull(),
+    /** Last time the user opened their deposit address: scanned every tick for a while after. */
+    watchedAt: timestamp('watched_at', { withTimezone: true }),
+    /** Last completed scan; idle addresses are rescanned oldest first. */
+    scannedAt: timestamp('scanned_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
     unique('l1_deposit_addresses_user_key').on(t.userId),
     unique('l1_deposit_addresses_lock_args_key').on(t.lockArgs),
+    index('l1_deposit_addresses_watched_at_idx').on(t.watchedAt),
+    index('l1_deposit_addresses_scanned_at_idx').on(t.scannedAt),
   ],
 );
 

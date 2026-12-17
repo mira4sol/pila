@@ -252,10 +252,16 @@ export const offrampQuery = (id: string) => {
 /* ---------- L1 (CKB testnet) ---------- */
 
 /** The user's own deposit address; it never changes, so it is fetched once. */
+/**
+ * The address never changes, but every fetch also tells the server the user is looking at it, which
+ * puts the address on the fast deposit scan for a while. So it refetches each time the deposit screen
+ * opens (the cached address shows meanwhile) and every few minutes while it stays open.
+ */
 export const l1AddressQuery = queryOptions({
   queryKey: ['l1-address'],
   queryFn: getL1DepositAddress,
-  staleTime: Infinity,
+  staleTime: 0,
+  refetchOnWindowFocus: false,
   retry: (failureCount, error) => !isL1Off(error) && failureCount < 2,
 })
 
