@@ -158,7 +158,7 @@ export const PaymentLinkTerminalState = ({
       />
 
       <div className="mt-6">
-        <Link to={signedIn ? '/' : '/login'} className="block no-underline">
+        <Link to={signedIn ? '/app' : '/login'} className="block no-underline">
           <Button variant="secondary" wide>
             <Icon name="wallet" className="size-[18px]" />
             {signedIn ? 'Back to Pila wallet' : 'Log in to Pila'}
@@ -209,7 +209,7 @@ export const PaymentLinkErrorState = ({
           Try again
         </Button>
       ) : null}
-      <Link to={signedIn ? '/' : '/login'} className="block no-underline">
+      <Link to={signedIn ? '/app' : '/login'} className="block no-underline">
         <Button variant={notFound ? 'primary' : 'secondary'} wide>
           {signedIn ? 'Open Pila wallet' : 'Go to Pila'}
         </Button>

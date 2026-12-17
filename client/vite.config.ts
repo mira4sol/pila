@@ -58,7 +58,7 @@ const config = defineConfig({
         background_color: '#0a0b0d',
         display: 'standalone',
         scope: '/',
-        start_url: '/',
+        start_url: '/app',
         icons: [
           {
             src: '/icon-192x192.png',

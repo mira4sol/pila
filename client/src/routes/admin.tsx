@@ -19,7 +19,7 @@ const AdminLayout = () => {
   // Defense-in-depth: if the user's role is revoked mid-session, exit immediately.
   useEffect(() => {
     if (profile && profile.role !== 'admin') {
-      void navigate({ to: '/', replace: true })
+      void navigate({ to: '/app', replace: true })
     }
   }, [profile, navigate])
 
@@ -48,11 +48,11 @@ export const Route = createFileRoute('/admin')({
     try {
       me = await queryClient.fetchQuery({ ...meQuery, staleTime: 10_000 })
     } catch {
-      throw redirect({ to: '/', replace: true })
+      throw redirect({ to: '/app', replace: true })
     }
 
     if (me.role !== 'admin') {
-      throw redirect({ to: '/', replace: true })
+      throw redirect({ to: '/app', replace: true })
     }
   },
   component: AdminLayout,

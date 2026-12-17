@@ -126,7 +126,7 @@ const notifyError = (error: unknown): void => {
 /* ---------- opening things ---------- */
 
 const showTransaction = (id: string): void => {
-  navigateTo('/transactions')
+  navigateTo('/app/transactions')
   ui().setSheetTx(id)
   ui().openSheet('detail')
 }
@@ -163,7 +163,7 @@ export const openTransaction = showTransaction
 /** "View transaction" after a payment: same sheet, fresh stack. */
 export const viewTransaction = (id: string): void => {
   ui().setSheetTx(id)
-  navigateTo('/transactions')
+  navigateTo('/app/transactions')
   ui().resetTo('detail')
 }
 

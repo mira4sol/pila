@@ -30,7 +30,7 @@ export const Route = createFileRoute('/login')({
     if (adminPath) {
       throw redirect({ to: adminPath, replace: true })
     }
-    throw redirect({ to: '/', replace: true })
+    throw redirect({ to: '/app', replace: true })
   },
   component: LoginRoute,
 })

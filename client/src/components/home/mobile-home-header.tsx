@@ -30,7 +30,7 @@ export const MobileHomeHeader = () => {
             <Icon name="scan" />
           </CircleButton>
           <Link
-            to="/transactions"
+            to="/app/transactions"
             className={CIRCLE_BUTTON_CLASS}
             aria-label="Transactions"
           >

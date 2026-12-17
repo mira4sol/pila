@@ -143,7 +143,7 @@ export const OtpStep = ({ email, redirectTo, onChangeEmail }: OtpStepProps) => {
           void navigate({ to: adminPath, replace: true })
           return
         }
-        void navigate({ to: '/', replace: true })
+        void navigate({ to: '/app', replace: true })
       }, SUCCESS_PAUSE_MS)
     } catch (error) {
       // 401 is a wrong or expired code; anything else (rate limit, network)

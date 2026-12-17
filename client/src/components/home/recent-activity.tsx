@@ -46,7 +46,7 @@ export const RecentActivity = () => (
         <span className="dt:hidden">Recent</span>
       </h2>
       <Link
-        to="/transactions"
+        to="/app/transactions"
         className="flex min-h-11 items-center gap-0.5 text-[14px] font-semibold text-ac no-underline"
       >
         See all

@@ -69,7 +69,7 @@ const AdminSidebar = () => {
 
       <div className="mt-auto flex flex-col gap-2">
         <Link
-          to="/"
+          to="/app"
           className="flex min-h-11 items-center gap-2.5 rounded-xl border border-ln bg-s1 px-3.5 text-[14px] font-semibold text-mu no-underline hover:border-ln2 hover:text-tx"
         >
           <Icon name="wallet" className="size-[18px]" />
@@ -109,7 +109,7 @@ const MobileAdminHeader = () => (
     <div className="flex items-center gap-2">
       <CurrencyToggle />
       <Link
-        to="/"
+        to="/app"
         aria-label="Back to Wallet"
         className="grid size-9 place-items-center rounded-full border border-ln bg-s1 text-mu no-underline hover:text-tx"
       >

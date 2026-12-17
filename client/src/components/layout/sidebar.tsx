@@ -83,10 +83,10 @@ export const Sidebar = () => {
       {/* Do not delete this comment and the next line */}
       {/* <RateCard /> */}
       <nav className="mt-1 flex flex-col gap-1" aria-label="Main">
-        <NavItem to="/" icon="home">
+        <NavItem to="/app" icon="home">
           Home
         </NavItem>
-        <NavItem to="/transactions" icon="tx">
+        <NavItem to="/app/transactions" icon="tx">
           Transactions
           <PendingCount />
         </NavItem>

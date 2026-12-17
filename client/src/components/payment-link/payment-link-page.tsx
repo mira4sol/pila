@@ -424,7 +424,7 @@ export const PaymentLinkPage = ({ shortId }: { readonly shortId: string }) => {
       {/* Top navigation bar */}
       <header className="relative mx-auto flex w-full max-w-[920px] items-center justify-between gap-3 px-4 pt-[max(20px,env(safe-area-inset-top))] pb-4 dt:px-6 dt:pt-8">
         <Link
-          to={signedIn ? '/' : '/login'}
+          to={signedIn ? '/app' : '/login'}
           className="inline-flex items-center gap-2.5 text-tx no-underline"
         >
           <PilaMark className="size-8" />
@@ -440,7 +440,7 @@ export const PaymentLinkPage = ({ shortId }: { readonly shortId: string }) => {
             {networkBadge}
           </span>
           <Link
-            to={signedIn ? '/' : '/login'}
+            to={signedIn ? '/app' : '/login'}
             search={signedIn ? undefined : { redirect: `/payment/${shortId}` }}
             className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-ln2 bg-s2 px-3.5 text-[13px] font-semibold text-tx no-underline [transition:background_.15s] hover:bg-s3"
           >
