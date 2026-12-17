@@ -52,6 +52,16 @@ export const refreshMoney = async (): Promise<void> => {
   ])
 }
 
+/** Pull-to-refresh on mobile: actively refetches balances, activity, rates and profile. */
+export const refreshWalletData = async (): Promise<void> => {
+  await Promise.allSettled([
+    queryClient.refetchQueries({ queryKey: WALLET_TOTAL_KEY, type: 'active' }),
+    queryClient.refetchQueries({ queryKey: ACTIVITY_KEY, type: 'active' }),
+    queryClient.refetchQueries({ queryKey: ['rates'], type: 'active' }),
+    queryClient.refetchQueries({ queryKey: ['me'], type: 'active' }),
+  ])
+}
+
 /** Fetches one resource and refreshes balances and lists when its status moved. */
 const watchStatus = async <T extends { readonly status: string }>(
   key: QueryKey,

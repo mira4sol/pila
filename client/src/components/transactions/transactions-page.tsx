@@ -1,5 +1,6 @@
 import { Fragment } from 'react'
 import { PageHeader } from '#/components/layout/page-header'
+import { PullToRefresh } from '#/components/layout/pull-to-refresh'
 import { TransactionRow } from '#/components/transactions/transaction-row'
 import { Card } from '#/components/ui/card'
 import { FilterChip } from '#/components/ui/choice-chip'
@@ -9,6 +10,7 @@ import { TransactionRowsSkeleton } from '#/components/ui/row-skeletons'
 import { SearchField } from '#/components/ui/search-field'
 import { Skeleton } from '#/components/ui/skeleton'
 import { useActivity } from '#/hooks/use-activity'
+import { refreshWalletData } from '#/lib/queries'
 import { TX_FILTERS, filterTransactions, groupByDay } from '#/lib/transactions'
 import { useUiStore } from '#/stores/ui-store'
 
@@ -99,12 +101,12 @@ const TransactionGroups = () => {
 }
 
 export const TransactionsPage = () => (
-  <>
+  <PullToRefresh onRefresh={refreshWalletData}>
     <PageHeader
       title="Transactions"
       subtitle="Every deposit and withdrawal, newest first."
     />
     <Filters />
     <TransactionGroups />
-  </>
+  </PullToRefresh>
 )

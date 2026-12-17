@@ -84,6 +84,11 @@ export const QrScanner = () => {
     status: 'start',
     message: '',
     error: false,
+    torchSupported: false,
+    torchOn: false,
+    zoomSupported: false,
+    zoomLevel: 1,
+    canSwitchCamera: false,
   })
   const video = useRef<HTMLVideoElement>(null)
   const closeButton = useRef<HTMLButtonElement>(null)
@@ -136,7 +141,12 @@ export const QrScanner = () => {
         </h2>
         <span className="w-10" />
       </div>
-      <div className="relative mx-auto mt-3.5 min-h-[220px] w-[min(100%,520px)] flex-1 overflow-hidden rounded-3xl bg-[#141414]">
+      <div
+        onClick={() => {
+          if (state.status === 'live') void controller.refocus()
+        }}
+        className="relative mx-auto mt-3.5 min-h-[220px] w-[min(100%,520px)] flex-1 overflow-hidden rounded-3xl bg-[#141414]"
+      >
         <video
           ref={video}
           playsInline
@@ -149,6 +159,57 @@ export const QrScanner = () => {
         />
         <ScanFrame status={state.status} />
         <StatusCard status={state.status} />
+        {state.status === 'live' &&
+        (state.torchSupported ||
+          state.zoomSupported ||
+          state.canSwitchCamera) ? (
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="absolute right-0 bottom-3.5 left-0 flex items-center justify-center gap-2 px-3"
+          >
+            {state.torchSupported ? (
+              <button
+                type="button"
+                aria-pressed={state.torchOn}
+                onClick={() => void controller.toggleTorch()}
+                className={cn(
+                  'inline-flex min-h-10 items-center gap-1.5 rounded-full border px-3.5 text-[13px] font-semibold backdrop-blur-md',
+                  state.torchOn
+                    ? 'border-[rgba(245,151,58,.6)] bg-acs text-ac'
+                    : 'border-[rgba(255,255,255,.16)] bg-[rgba(0,0,0,.55)] text-white',
+                )}
+              >
+                <Icon name="bolt" className="size-4" />
+                {state.torchOn ? 'Flash on' : 'Flash'}
+              </button>
+            ) : null}
+            {state.zoomSupported ? (
+              <button
+                type="button"
+                aria-pressed={state.zoomLevel === 2}
+                onClick={() => void controller.toggleZoom()}
+                className={cn(
+                  'inline-flex min-h-10 items-center gap-1 rounded-full border px-3.5 font-mono text-[13px] font-bold backdrop-blur-md',
+                  state.zoomLevel === 2
+                    ? 'border-[rgba(245,151,58,.6)] bg-acs text-ac'
+                    : 'border-[rgba(255,255,255,.16)] bg-[rgba(0,0,0,.55)] text-white',
+                )}
+              >
+                {state.zoomLevel}×
+              </button>
+            ) : null}
+            {state.canSwitchCamera ? (
+              <button
+                type="button"
+                onClick={() => void controller.switchCamera()}
+                className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-[rgba(255,255,255,.16)] bg-[rgba(0,0,0,.55)] px-3.5 text-[13px] font-semibold text-white backdrop-blur-md"
+              >
+                <Icon name="refresh" className="size-4" />
+                Lens
+              </button>
+            ) : null}
+          </div>
+        ) : null}
       </div>
       <p
         aria-live="polite"
@@ -161,10 +222,16 @@ export const QrScanner = () => {
       </p>
       <div className="mx-auto grid w-[min(100%,520px)] gap-2">
         {state.status === 'nocam' ? (
-          <Button wide onClick={() => cameraInput.current?.click()}>
-            <Icon name="cam" />
-            Take a photo of the QR code
-          </Button>
+          <>
+            <Button wide onClick={() => cameraInput.current?.click()}>
+              <Icon name="cam" />
+              Take a photo of the QR code
+            </Button>
+            <Button variant="glass" wide onClick={() => controller.retry()}>
+              <Icon name="refresh" />
+              Try live camera again
+            </Button>
+          </>
         ) : null}
         <Button
           variant="glass"

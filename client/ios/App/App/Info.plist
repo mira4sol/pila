@@ -22,6 +22,8 @@
 	<string>$(CURRENT_PROJECT_VERSION)</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
+	<key>NSCameraUsageDescription</key>
+	<string>Pila uses your camera to scan Fiber invoice QR codes.</string>
 	<key>NSBluetoothAlwaysUsageDescription</key>
 	<string>Pila uses Bluetooth to send and receive nearby payments even when offline.</string>
 	<key>NFCReaderUsageDescription</key>

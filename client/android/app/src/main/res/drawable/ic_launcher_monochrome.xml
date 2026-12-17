@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Monochrome Pila mark for Android 13+ Material You themed icons -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M29.3,27h49.4c0.5,0 0.9,0.4 0.9,0.9v5.7c0,0.5 -0.4,0.9 -0.9,0.9H29.3c-0.5,0 -0.9,-0.4 -0.9,-0.9v-5.7c0,-0.5 0.4,-0.9 0.9,-0.9z M35.6,38.5h36.8c0.5,0 0.9,0.4 0.9,0.9v5.7c0,0.5 -0.4,0.9 -0.9,0.9H35.6c-0.5,0 -0.9,-0.4 -0.9,-0.9v-5.7c0,-0.5 0.4,-0.9 0.9,-0.9z M42.5,50h6.8c0.5,0 0.9,0.4 0.9,0.9v17.2c0,0.5 -0.4,0.9 -0.9,0.9h-6.8c-0.5,0 -0.9,-0.4 -0.9,-0.9V50.9c0,-0.5 0.4,-0.9 0.9,-0.9z M56.9,50h6.8c0.5,0 0.9,0.4 0.9,0.9v17.2c0,0.5 -0.4,0.9 -0.9,0.9h-6.8c-0.5,0 -0.9,-0.4 -0.9,-0.9V50.9c0,-0.5 0.4,-0.9 0.9,-0.9z M33.3,73.5h41.4c0.5,0 0.9,0.4 0.9,0.9v5.7c0,0.5 -0.4,0.9 -0.9,0.9H33.3c-0.5,0 -0.9,-0.4 -0.9,-0.9v-5.7c0,-0.5 0.4,-0.9 0.9,-0.9z" />
+</vector>
