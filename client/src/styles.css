@@ -201,11 +201,13 @@
     }
   }
   /* The landing page brings its own design, so none of the app's base styles apply there.
-     This sits in the base layer: Tailwind utility classes used on the landing page still win. */
+     This sits in the base layer: Tailwind utility classes used on the landing page still win.
+     Images and SVGs are skipped: `all: revert` would also drop their size and presentation
+     attributes (`width`, `d`, `stroke`, `fill`...), resizing images and blanking every icon. */
   :root:has([data-landing]),
   :root:has([data-landing]) body,
   [data-landing],
-  [data-landing] * {
+  [data-landing] *:not(img, svg, svg *) {
     all: revert;
   }
   @media (prefers-reduced-motion: reduce) {
