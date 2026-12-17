@@ -8,14 +8,21 @@ import {
   isRecord,
   safeJsonStorage,
 } from '#/lib/persist'
-import { isDeposit, isOfframp, isTransfer } from '#/lib/persist-guards'
-import type { Deposit, Offramp, Transfer } from '#/types/api'
+import {
+  isDeposit,
+  isL1Deposit,
+  isOfframp,
+  isTransfer,
+} from '#/lib/persist-guards'
+import type { Deposit, L1Deposit, Offramp, Transfer } from '#/types/api'
 import type { Transaction } from '#/types/wallet'
 
 type PersistedActivitySlice = {
   readonly ownerId: string | null
   readonly deposits: readonly Deposit[]
   readonly depositsUpdatedAt: number
+  readonly l1Deposits: readonly L1Deposit[]
+  readonly l1DepositsUpdatedAt: number
   readonly transfers: readonly Transfer[]
   readonly transfersUpdatedAt: number
   readonly offramps: readonly Offramp[]
@@ -25,13 +32,15 @@ type PersistedActivitySlice = {
 type ActivityStoreState = PersistedActivitySlice & {
   /** Per-item poll timestamps so detail views show accurate "Checked Xs ago". */
   readonly checkedAtById: Readonly<Record<string, number | undefined>>
-  /** Merged deposits, transfers and off-ramps, newest first. */
+  /** Merged deposits, L1 deposits, transfers and off-ramps, newest first. */
   readonly transactions: readonly Transaction[]
   setOwner: (ownerId: string) => void
   setDeposits: (deposits: readonly Deposit[], updatedAt?: number) => void
+  setL1Deposits: (deposits: readonly L1Deposit[], updatedAt?: number) => void
   setTransfers: (transfers: readonly Transfer[], updatedAt?: number) => void
   setOfframps: (offramps: readonly Offramp[], updatedAt?: number) => void
   upsertDeposit: (deposit: Deposit, updatedAt?: number) => void
+  upsertL1Deposit: (deposit: L1Deposit, updatedAt?: number) => void
   upsertTransfer: (transfer: Transfer, updatedAt?: number) => void
   upsertOfframp: (offramp: Offramp, updatedAt?: number) => void
   clearActivity: () => void
@@ -42,6 +51,8 @@ const EMPTY_ACTIVITY: PersistedActivitySlice &
   ownerId: null,
   deposits: [],
   depositsUpdatedAt: 0,
+  l1Deposits: [],
+  l1DepositsUpdatedAt: 0,
   transfers: [],
   transfersUpdatedAt: 0,
   offramps: [],
@@ -55,6 +66,8 @@ const buildTransactions = (
     PersistedActivitySlice,
     | 'deposits'
     | 'depositsUpdatedAt'
+    | 'l1Deposits'
+    | 'l1DepositsUpdatedAt'
     | 'transfers'
     | 'transfersUpdatedAt'
     | 'offramps'
@@ -64,6 +77,7 @@ const buildTransactions = (
 ): readonly Transaction[] => {
   const merged = mergeActivity(
     { data: slice.deposits, checkedAt: slice.depositsUpdatedAt },
+    { data: slice.l1Deposits, checkedAt: slice.l1DepositsUpdatedAt },
     { data: slice.transfers, checkedAt: slice.transfersUpdatedAt },
     { data: slice.offramps, checkedAt: slice.offrampsUpdatedAt },
   )
@@ -95,6 +109,12 @@ const hydrateActivity = (
   const depositsUpdatedAt = isFiniteNumber(persisted.depositsUpdatedAt)
     ? persisted.depositsUpdatedAt
     : 0
+  const l1Deposits = isArrayOf(persisted.l1Deposits, isL1Deposit)
+    ? persisted.l1Deposits
+    : []
+  const l1DepositsUpdatedAt = isFiniteNumber(persisted.l1DepositsUpdatedAt)
+    ? persisted.l1DepositsUpdatedAt
+    : 0
   const transfers = isArrayOf(persisted.transfers, isTransfer)
     ? persisted.transfers
     : []
@@ -112,6 +132,8 @@ const hydrateActivity = (
     ownerId,
     deposits,
     depositsUpdatedAt,
+    l1Deposits,
+    l1DepositsUpdatedAt,
     transfers,
     transfersUpdatedAt,
     offramps,
@@ -148,6 +170,16 @@ export const useActivityStore = create<ActivityStoreState>()(
           }
         }),
 
+      setL1Deposits: (l1Deposits, updatedAt = Date.now()) =>
+        set((s) => {
+          const next = { ...s, l1Deposits, l1DepositsUpdatedAt: updatedAt }
+          return {
+            l1Deposits,
+            l1DepositsUpdatedAt: updatedAt,
+            transactions: buildTransactions(next, s.checkedAtById),
+          }
+        }),
+
       setTransfers: (transfers, updatedAt = Date.now()) =>
         set((s) => {
           const next = { ...s, transfers, transfersUpdatedAt: updatedAt }
@@ -178,6 +210,21 @@ export const useActivityStore = create<ActivityStoreState>()(
           const next = { ...s, deposits }
           return {
             deposits,
+            checkedAtById,
+            transactions: buildTransactions(next, checkedAtById),
+          }
+        }),
+
+      upsertL1Deposit: (deposit, updatedAt = Date.now()) =>
+        set((s) => {
+          const l1Deposits = upsertItem(s.l1Deposits, deposit)
+          const checkedAtById = {
+            ...s.checkedAtById,
+            [activityId('dl1', deposit.id)]: updatedAt,
+          }
+          const next = { ...s, l1Deposits }
+          return {
+            l1Deposits,
             checkedAtById,
             transactions: buildTransactions(next, checkedAtById),
           }
@@ -223,6 +270,8 @@ export const useActivityStore = create<ActivityStoreState>()(
         ownerId: s.ownerId,
         deposits: s.deposits,
         depositsUpdatedAt: s.depositsUpdatedAt,
+        l1Deposits: s.l1Deposits,
+        l1DepositsUpdatedAt: s.l1DepositsUpdatedAt,
         transfers: s.transfers,
         transfersUpdatedAt: s.transfersUpdatedAt,
         offramps: s.offramps,
@@ -233,7 +282,10 @@ export const useActivityStore = create<ActivityStoreState>()(
   ),
 )
 
-/** True once all three activity sources have loaded at least once (including hydrated cache). */
+/**
+ * True once the Fiber deposit, transfer and off-ramp lists have loaded at least once (including
+ * hydrated cache). L1 deposits are not required: a server with L1 turned off has none.
+ */
 export const hasLoadedActivity = (
   state: Pick<
     ActivityStoreState,

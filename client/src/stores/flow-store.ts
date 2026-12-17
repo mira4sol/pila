@@ -8,6 +8,7 @@ import type {
   NearbyTransportMethod,
 } from '#/lib/nearby/protocol'
 import { clearActivePayerSession } from '#/lib/nearby/transport'
+import { cachedOnchainFee } from '#/lib/queries'
 import { readBalances } from '#/lib/wallet-data'
 import { bankWithdrawFee, looksLikeInvoice } from '#/lib/withdraw'
 import type { WithdrawDestination } from '#/lib/withdraw'
@@ -49,6 +50,10 @@ export type WithdrawFlow = {
   readonly errors: Partial<Record<DestinationField, string>>
   /** The withdrawal request is on its way to the server. */
   readonly submitting: boolean
+  /** The CKB address is being checked by the server before the amount step. */
+  readonly checkingAddress: boolean
+  /** The CKB address is another Pila user's deposit address: no fee, settles at once. */
+  readonly l1Internal: boolean
   /** Selected Nearby Pay transport (Bluetooth or NFC). */
   readonly nearbyMethod: NearbyTransportMethod | null
   /** Payment request received over Bluetooth or NFC. */
@@ -59,6 +64,7 @@ export type WithdrawFlow = {
   readonly nearbyStage: string
 }
 
+/** inv: Fiber invoice for a set amount · l1: the user's CKB testnet address, any amount. */
 export type DepositMethod = 'inv' | 'l1'
 
 export type DepositFlow = {
@@ -91,6 +97,8 @@ const newWithdraw = (): WithdrawFlow => ({
   fixed: false,
   errors: {},
   submitting: false,
+  checkingAddress: false,
+  l1Internal: false,
   nearbyMethod: null,
   nearbyRequest: null,
   nearbyDeviceName: '',
@@ -273,11 +281,16 @@ export const isInvoiceReady = (withdraw: WithdrawFlow): boolean => {
   return p?.status === 'ok' && p.invoice === withdraw.invoice.trim() && !p.error
 }
 
-/** Fee for this withdrawal in its asset: network fee for Fiber invoices, 0.9% for bank payouts. */
+/**
+ * Fee for this withdrawal in its asset: network fee for Fiber invoices and CKB addresses (as the
+ * server last quoted it), 0.9% for bank payouts.
+ */
 export const withdrawFeeOf = (withdraw: WithdrawFlow): number => {
   if (withdraw.dest === 'inv' && withdraw.parsed?.status === 'ok')
     return withdraw.parsed.meta.fee
   if (withdraw.dest === 'bank')
     return bankWithdrawFee(parseFloat(withdraw.amount), withdraw.asset)
+  if (withdraw.dest === 'l1' && !withdraw.l1Internal)
+    return cachedOnchainFee(withdraw.asset, withdraw.address.trim())
   return 0
 }

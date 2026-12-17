@@ -104,6 +104,7 @@ npm run verify:kyc
 npm run verify:deposits     # --skip-assets=RUSD if no RUSD liquidity yet
 npm run verify:transfers
 npm run verify:ledger       # includes reconciliation
+npm run verify:l1           # L1 deposit + withdrawal on testnet (several minutes)
 npm run reconcile           # reconciliation on its own
 ```
 
@@ -129,6 +130,10 @@ All routes are under `/v1`. Errors always look like `{ "error": { "code", "messa
 | `POST /transfers/internal` `{asset, amount, recipient:{email}\|{userId}}`      | JWT + Idempotency-Key      | Instant ledger move                                                                                       |
 | `POST /transfers/external` `{asset, amount?, destination:{invoice}\|{pubkey}}` | JWT + Idempotency-Key      | Pays a Fiber invoice, or keysend to a node pubkey                                                         |
 | `GET /deposits/:id`, `GET /transfers`, `GET /transfers/:id`                    | JWT                        | Status                                                                                                    |
+| `GET /deposits/l1/address`                                                     | JWT                        | The user's CKB testnet (L1) deposit address + QR data URL, created on first call                          |
+| `GET /deposits/l1`, `GET /deposits/l1/:id`                                     | JWT                        | L1 deposits seen at that address: `pending` until confirmed, then `credited`                              |
+| `POST /transfers/onchain` `{asset, amount, address}`                           | JWT + Idempotency-Key      | Withdrawal to a CKB testnet address (`POST /transfers` with `to: "ckt1…"` does the same)                  |
+| `POST /transfers/onchain/preview` `{asset, amount?, address}`                  | JWT                        | Minimum, network fee and whether it can be sent, before confirming                                        |
 
 ## Ledger model
 
@@ -228,6 +233,25 @@ The webhook verifies the signature over the raw bytes before parsing anything. I
 
 If the price API is unreachable, the last known prices are used and `pricesStale` is `true`. If no price was ever fetched, that asset's `priceUsd` and `valueUsd` are `null`, and `complete` is `false` when the asset has a balance.
 
+## L1 (CKB testnet) deposits and withdrawals
+
+Besides Fiber invoices, users can deposit to and withdraw from ordinary CKB testnet addresses. It is on when `L1_WALLET_SEED` is set (32 bytes hex). Each user's deposit key and Pila's hot wallet key are derived from that seed, and no private key is stored, so back the seed up and never change it once used.
+
+- **Deposits.** `GET /v1/deposits/l1/address` gives each user their own address. The L1 worker (every `L1_POLL_INTERVAL_MS`) records each cell that arrives there as a `pending` deposit. After `L1_CONFIRMATIONS` blocks it credits the user once (`deposit` ledger transaction, reference `l1deposit:<txHash>:<index>`), then sweeps the cell into the hot wallet. Plain CKB cells and cells of a supported UDT are credited. For a token deposit, the CKB that the sender locked in the cell goes to Pila. Any other cell is ignored.
+- **Withdrawals.** The hot wallet builds and signs the transaction first, so the exact CKB network fee is known. The transfer (with the signed transaction), the reserve of amount + fee, and then the broadcast follow, in that order. The worker settles it after `L1_CONFIRMATIONS` blocks. It refunds the user if the node rejects the transaction, and rebroadcasts it if the node has lost it. A CKB withdrawal must be at least 61 CKB (one cell's own size). For a token withdrawal, Pila's CKB pays the fee and the ~143 CKB the new token cell needs; the user is charged nothing extra.
+- **Ledger.** `node_float` is what Pila holds for users on both rails, so CKB deposited on L1 can be sent over Fiber and the other way round. Reconciliation (`npm run reconcile`) adds L1 holdings (hot wallet + credited deposits not yet swept) to the channel balances. Each rail needs its own liquidity: fund the hot wallet so it can pay withdrawals beyond what has been deposited on L1.
+- Only testnet `ckt1…` addresses with a well-known lock (secp256k1, multisig, ACP, Omnilock, JoyID, PW, Nostr) are accepted. L1 transactions are built one at a time in one process (the pm2 config runs a single instance).
+
+Scripts (the "outside wallet" is a local test key in `.local/l1-test-payer.key`; fund it at https://faucet.nervos.org):
+
+```bash
+npm run l1:wallet -- --new-payer      # hot wallet address/balances; creates the test payer key
+npm run l1:wallet -- --fund-hot=1000  # send test CKB to the hot wallet
+npm run l1:deposit -- --amount=200    # test payer -> user's deposit address, waits until credited
+npm run l1:withdraw -- --amount=100   # user's balance -> test payer (or --to=ckt1…), waits until confirmed
+npm run verify:l1                     # address, validation, internal routing, deposit + withdrawal on chain
+```
+
 ## Payment links
 
 Each deposit invoice gets a random 10-character `shortId`, returned by `POST /v1/deposits` and `GET /v1/deposits/:id`. The server doesn't build links. The frontend shows its own, such as `https://pila.cash/payment/<shortId>`, and that page fetches the payment details from `GET /v1/payment-links/:shortId`, which needs no login:
@@ -261,6 +285,8 @@ Each deposit invoice gets a random 10-character `shortId`, returned by `POST /v1
 | A Pila user's email (`amount` required)                       | Ledger move, instant, no fee                                                                                   | `201`, `kind: "internal"`                               |
 | A deposit invoice Pila issued to another user                 | The invoice is cancelled on the node, then a ledger move; the recipient's deposit and payment link show `paid` | `201`, `kind: "internal"`                               |
 | Any other Fiber invoice, or a node pubkey (`amount` required) | Fiber payment: funds are held, then settled or refunded                                                        | `202`, `kind: "external"`; poll `GET /v1/transfers/:id` |
+| A CKB testnet address `ckt1…` (`amount` required)             | L1 transaction from the hot wallet: funds are held, then settled once confirmed or refunded                    | `202`, `kind: "onchain"`, `txHash`; poll                |
+| Another Pila user's L1 deposit address                        | Ledger move, instant, no fee (nothing goes on chain)                                                           | `201`, `kind: "internal"`                               |
 
 A node cannot pay its own invoice, which is why a Pila invoice has to be settled in the ledger. The cancel and the ledger move happen while the deposit row is locked, so neither an outside payer nor the worker can settle or close it at the same time. Paying your own invoice, or one that is already paid or expired, returns `422`. `/transfers/internal` and `/transfers/external` still work, and `/external` settles Pila invoices the same way.
 

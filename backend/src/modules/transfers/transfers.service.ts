@@ -250,6 +250,23 @@ const userAndPendingIds = async (
   return { userId, pendingId };
 };
 
+/** Moves amount + fee reserve from the sender into pending_outbound while the payment is in flight. */
+export const postTransferReserve = async (tx: Tx, transfer: Transfer): Promise<void> => {
+  await ensureUserAccounts(tx, transfer.senderUserId);
+  const { userId, pendingId } = await userAndPendingIds(tx, transfer);
+  const total = transfer.amount + transfer.feeReserve;
+  await postLedgerTransaction(tx, {
+    type: 'external_transfer_reserve',
+    asset: transfer.asset,
+    referenceKey: `ext:${transfer.id}:reserve`,
+    metadata: { transferId: transfer.id, feeReserve: transfer.feeReserve.toString() },
+    entries: [
+      { accountId: userId, direction: 'debit', amount: total },
+      { accountId: pendingId, direction: 'credit', amount: total },
+    ],
+  });
+};
+
 const reserveExternalTransfer = async (
   senderId: string,
   asset: AssetSymbol,
@@ -268,19 +285,7 @@ const reserveExternalTransfer = async (
         status: 'pending',
         fiberPaymentHash: resolved.paymentHash,
       });
-      await ensureUserAccounts(tx, senderId);
-      const { userId, pendingId } = await userAndPendingIds(tx, transfer);
-      const total = resolved.amount + feeReserve;
-      await postLedgerTransaction(tx, {
-        type: 'external_transfer_reserve',
-        asset,
-        referenceKey: `ext:${transfer.id}:reserve`,
-        metadata: { transferId: transfer.id, feeReserve: feeReserve.toString() },
-        entries: [
-          { accountId: userId, direction: 'debit', amount: total },
-          { accountId: pendingId, direction: 'credit', amount: total },
-        ],
-      });
+      await postTransferReserve(tx, transfer);
       return transfer;
     });
   } catch (err) {
@@ -451,7 +456,9 @@ export const classifyTarget = (to: string): TransferTarget => {
   if (emailSchema.safeParse(value).success) return { email: value.toLowerCase() };
   if (INVOICE_PATTERN.test(value)) return { invoice: value };
   if (PUBKEY_PATTERN.test(value)) return { pubkey: value };
-  throw invalidDestination('Enter a Pila email, a Fiber invoice or a Fiber node public key');
+  throw invalidDestination(
+    'Enter a Pila email, a Fiber invoice, a Fiber node public key or a Nervos testnet address',
+  );
 };
 
 /**

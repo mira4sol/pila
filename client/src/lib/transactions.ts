@@ -5,10 +5,10 @@ import type { BankPayout, Transaction, TxKind, TxStatus } from '#/types/wallet'
 const STAGES: Record<Exclude<TxKind, 'bank'>, readonly string[]> = {
   user: ['Submitted', 'Sending to Pila user', 'Delivered'],
   inv: ['Submitted', 'Routing over Fiber', 'Invoice paid'],
-  l1: ['Submitted', 'Broadcast to CKB', 'Confirmed on chain'],
+  l1: ['Submitted', 'Broadcast to Nervos', 'Confirmed on chain'],
   dep: ['Payment detected', 'Confirming channel update', 'Credited to wallet'],
   rcv: ['Received'],
-  dl1: ['Seen on CKB', 'Waiting for confirmations', 'Credited to wallet'],
+  dl1: ['Seen on Nervos', 'Waiting for confirmations', 'Credited to wallet'],
 }
 
 export const stagesOf = (
@@ -61,7 +61,7 @@ const TITLES: Record<Exclude<TxKind, 'bank' | 'dep'>, string> = {
   rcv: 'Received from Pila user',
   user: 'Sent to Pila user',
   inv: 'Paid Fiber invoice',
-  l1: 'Sent to CKB address',
+  l1: 'Sent to Nervos address',
 }
 
 export const txTitle = (t: Transaction): string => {
@@ -81,7 +81,7 @@ export const txParty = (t: Transaction): string => {
     case 'dep':
       return 'Via Fiber invoice'
     case 'dl1':
-      return `From ${shorten(t.party, 10, 6)}`
+      return 'Via Nervos address'
     case 'rcv':
       return `From ${t.party}`
     case 'user':

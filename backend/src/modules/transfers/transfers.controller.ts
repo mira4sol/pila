@@ -1,8 +1,11 @@
 import type { Request, Response } from 'express';
 import { z } from 'zod';
+import { isL1Address } from '../../ckb/wallet.js';
 import { requireAuth } from '../../middleware/authenticate.js';
+import { badRequest } from '../../utils/errors.js';
 import { toBaseUnits, toDisplay } from '../../utils/money.js';
 import { assetSchema, displayAmountSchema, parse } from '../../utils/validation.js';
+import { createOnchainWithdrawal } from '../l1/l1.service.js';
 import {
   counterpartyEmails,
   createExternalTransfer,
@@ -39,6 +42,13 @@ const transferSchema = z.object({
   to: z.string().trim().min(1).max(4096),
 });
 
+const onchainTransferSchema = z.object({
+  asset: assetSchema,
+  amount: displayAmountSchema,
+  /** CKB testnet address (ckt1…). */
+  address: z.string().trim().min(1).max(1024),
+});
+
 const idParamsSchema = z.object({ id: z.uuid() });
 
 const invoicePreviewSchema = z.object({ invoice: z.string().trim().min(1).max(4096) });
@@ -60,6 +70,8 @@ export interface TransferResponse {
   senderUserId: string;
   recipientUserId: string | null;
   destination: string | null;
+  /** Onchain transfers: hash of the L1 transaction. */
+  txHash: string | null;
   /** Internal transfers: the other Pila user's email (recipient when sent, sender when received). */
   counterpartyEmail: string | null;
   paymentHash: string | null;
@@ -84,6 +96,7 @@ const toTransferResponse = (
   senderUserId: transfer.senderUserId,
   recipientUserId: transfer.recipientUserId,
   destination: transfer.senderUserId === viewerId ? transfer.destination : null,
+  txHash: transfer.chainTxHash,
   counterpartyEmail: emails.get(transfer.id) ?? null,
   paymentHash: transfer.fiberPaymentHash,
   failureReason: transfer.failureReason,
@@ -109,10 +122,30 @@ export const postInternalTransfer = async (req: Request, res: Response): Promise
 export const postTransfer = async (req: Request, res: Response): Promise<void> => {
   const { userId } = requireAuth(req);
   const body = parse(transferSchema, req.body);
-  const transfer = await createTransfer(userId, {
+  const amount = body.amount === undefined ? undefined : toBaseUnits(body.amount, body.asset);
+  const transfer = isL1Address(body.to)
+    ? await createOnchainWithdrawal(userId, {
+        asset: body.asset,
+        amount: requireAmount(amount),
+        address: body.to,
+      })
+    : await createTransfer(userId, { asset: body.asset, amount, to: body.to });
+  res.status(transfer.kind === 'internal' ? 201 : 202).json(await respondWith(transfer, userId));
+};
+
+const requireAmount = (amount: bigint | undefined): bigint => {
+  if (amount === undefined) throw badRequest('Amount is required when sending to a Nervos address');
+  return amount;
+};
+
+/** 202 with the transfer pending until the L1 transaction confirms; 201 if the address is a Pila user's. */
+export const postOnchainTransfer = async (req: Request, res: Response): Promise<void> => {
+  const { userId } = requireAuth(req);
+  const body = parse(onchainTransferSchema, req.body);
+  const transfer = await createOnchainWithdrawal(userId, {
     asset: body.asset,
-    amount: body.amount === undefined ? undefined : toBaseUnits(body.amount, body.asset),
-    to: body.to,
+    amount: toBaseUnits(body.amount, body.asset),
+    address: body.address,
   });
   res.status(transfer.kind === 'internal' ? 201 : 202).json(await respondWith(transfer, userId));
 };

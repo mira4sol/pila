@@ -19,6 +19,7 @@ export type SheetView =
   | 'settings'
   | 'd-main'
   | 'd-inv'
+  | 'd-l1'
   | 'd-nearby'
 
 type SheetState = {

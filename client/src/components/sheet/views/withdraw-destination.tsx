@@ -5,7 +5,7 @@ import { Field, TextArea, TextInput } from '#/components/ui/field'
 import { Icon } from '#/components/ui/icon'
 import {
   DESTINATION_ERRORS,
-  isValidAddress,
+  addressError,
   looksLikeInvoice,
 } from '#/lib/withdraw'
 import { useFlowStore } from '#/stores/flow-store'
@@ -99,33 +99,34 @@ export const WithdrawInvoiceView = () => {
 export const WithdrawAddressView = () => {
   const address = useFlowStore((s) => s.withdraw.address)
   const error = useFlowStore((s) => s.withdraw.errors.address)
+  const checking = useFlowStore((s) => s.withdraw.checkingAddress)
   const editDestination = useFlowStore((s) => s.editDestination)
   const setFieldError = useFlowStore((s) => s.setFieldError)
   return (
     <>
       <Field
         id="addr"
-        label="CKB Layer 1 address"
+        label="Nervos Layer 1 address"
         error={error}
-        hint="Double-check the address. Sends on chain cannot be reversed."
+        hint="Testnet addresses only for now. On-chain sends cannot be reversed, so double-check it."
       >
         <TextArea
           id="addr"
           spellCheck={false}
           autoComplete="off"
-          placeholder="ckb1…"
+          placeholder="ckt1…"
           style={{ minHeight: 96 }}
           invalid={Boolean(error)}
+          disabled={checking}
           value={address}
           onChange={(e) => editDestination('address', e.currentTarget.value)}
           onBlur={(e) => {
-            const value = e.currentTarget.value
-            if (value.trim() && !isValidAddress(value))
-              setFieldError('address', DESTINATION_ERRORS.l1)
+            const problem = addressError(e.currentTarget.value)
+            if (problem) setFieldError('address', problem)
           }}
         />
       </Field>
-      <ContinueFooter />
+      <ContinueFooter busy={checking} busyLabel="Checking address…" />
     </>
   )
 }

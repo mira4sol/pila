@@ -22,6 +22,8 @@ export interface WithdrawalConfirmedEmailInput {
   /** The invoice or keysend pubkey the funds went to. */
   destination: string;
   paymentHash: string | null;
+  /** Label for paymentHash; L1 transactions show 'Transaction hash'. */
+  hashLabel?: string;
   confirmedAt: Date;
   network: string;
 }
@@ -42,7 +44,7 @@ export const renderWithdrawalConfirmedEmail = (input: WithdrawalConfirmedEmailIn
     { label: 'Network', value: input.network },
     { label: 'Date', value: formatDateTime(input.confirmedAt) },
     { label: 'Reference', value: shorten(input.transferId, 8, 4), mono: true },
-    ...(input.paymentHash ? [{ label: 'Payment hash', value: shorten(input.paymentHash), mono: true }] : []),
+    ...(input.paymentHash ? [{ label: input.hashLabel ?? 'Payment hash', value: shorten(input.paymentHash), mono: true }] : []),
   ];
 
   const body = [

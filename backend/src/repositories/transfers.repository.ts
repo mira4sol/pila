@@ -98,3 +98,13 @@ export const markTransferFailed = async (
     .returning();
   return transfer && asRecord(transfer);
 };
+
+export const listPendingOnchainTransfers = async (db: DbOrTx, limit: number): Promise<TransferRecord[]> => {
+  const rows = await db
+    .select()
+    .from(transfers)
+    .where(and(eq(transfers.status, 'pending'), eq(transfers.kind, 'onchain')))
+    .orderBy(asc(transfers.createdAt))
+    .limit(limit);
+  return rows.map(asRecord);
+};

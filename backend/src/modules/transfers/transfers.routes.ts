@@ -2,12 +2,14 @@ import { Router } from 'express';
 import { authenticate } from '../../middleware/authenticate.js';
 import { idempotent } from '../../middleware/idempotency.js';
 import { moneyMovementLimit } from '../../middleware/rate-limit.js';
+import { postOnchainPreview } from '../l1/l1.controller.js';
 import {
   getTransfer,
   getTransfers,
   postExternalTransfer,
   postInternalTransfer,
   postInvoicePreview,
+  postOnchainTransfer,
   postTransfer,
 } from './transfers.controller.js';
 
@@ -21,5 +23,8 @@ transfersRouter.post('/internal', authenticate, moneyMovementLimit, idempotent, 
 transfersRouter.post('/external', authenticate, moneyMovementLimit, idempotent, postExternalTransfer);
 // Rate limited as it calls the node.
 transfersRouter.post('/invoice/preview', authenticate, moneyMovementLimit, postInvoicePreview);
+// Withdrawal to a CKB L1 (testnet) address; POST / also accepts one as `to`.
+transfersRouter.post('/onchain', authenticate, moneyMovementLimit, idempotent, postOnchainTransfer);
+transfersRouter.post('/onchain/preview', authenticate, moneyMovementLimit, postOnchainPreview);
 transfersRouter.get('/', authenticate, getTransfers);
 transfersRouter.get('/:id', authenticate, getTransfer);

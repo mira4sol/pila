@@ -4,7 +4,13 @@ import { qrMatrix } from '#/lib/qr'
 import type { AssetSymbol } from '#/types/wallet'
 
 /** QR code as crisp SVG modules. */
-export const QrCode = ({ value }: { readonly value: string }) => {
+export const QrCode = ({
+  value,
+  label = 'QR code for the Fiber invoice',
+}: {
+  readonly value: string
+  readonly label?: string
+}) => {
   const { size, path } = useMemo(() => qrMatrix(value), [value])
   return (
     <svg
@@ -12,7 +18,7 @@ export const QrCode = ({ value }: { readonly value: string }) => {
       viewBox={`0 0 ${size} ${size}`}
       shapeRendering="crispEdges"
       role="img"
-      aria-label="QR code for the Fiber invoice"
+      aria-label={label}
     >
       <path d={path} fill="#0a0b0d" />
     </svg>
@@ -22,13 +28,14 @@ export const QrCode = ({ value }: { readonly value: string }) => {
 type BrandedQrProps = {
   readonly value: string
   readonly asset: AssetSymbol
+  readonly label?: string
 }
 
 /** Large white QR card with the token logo in the middle (`.qrw`). */
-export const BrandedQr = ({ value, asset }: BrandedQrProps) => (
+export const BrandedQr = ({ value, asset, label }: BrandedQrProps) => (
   <div className="relative mx-auto mt-5 mb-2.5 w-[min(236px,62vw)] rounded-[22px] bg-white p-3.5 shadow-[0_0_0_6px_var(--color-acs)]">
     <div>
-      <QrCode value={value} />
+      <QrCode value={value} label={label} />
     </div>
     <span className="absolute top-1/2 left-1/2 size-12 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white p-1">
       <AssetIcon asset={asset} className="size-full" />

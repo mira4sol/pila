@@ -79,3 +79,10 @@ DROP TRIGGER IF EXISTS ledger_transactions_immutable ON ledger_transactions;
 CREATE TRIGGER ledger_transactions_immutable
   BEFORE UPDATE OR DELETE ON ledger_transactions
   FOR EACH ROW EXECUTE FUNCTION ledger_forbid_mutation();
+-- drizzle-kit push does not alter an existing CHECK constraint when its definition changes, so the
+-- current definition (same as db/schema.ts) is re-applied here. 'onchain' transfers were added later.
+ALTER TABLE transfers DROP CONSTRAINT IF EXISTS transfers_kind_target;
+ALTER TABLE transfers ADD CONSTRAINT transfers_kind_target CHECK (
+  (kind = 'internal' AND recipient_user_id IS NOT NULL AND recipient_user_id <> sender_user_id)
+  OR (kind IN ('external', 'onchain') AND destination IS NOT NULL)
+);

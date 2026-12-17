@@ -2,8 +2,11 @@ import { http } from '#/lib/http-client'
 import type {
   CreateExternalTransferInput,
   CreateInternalTransferInput,
+  CreateOnchainTransferInput,
   CreateTransferInput,
   InvoicePreview,
+  OnchainPreview,
+  OnchainPreviewInput,
   PageParams,
   Transfer,
 } from '#/types/api'
@@ -43,6 +46,30 @@ export const createExternalTransfer = async (
       input,
       withKey(idempotencyKey),
     )
+  ).data
+
+/** POST /v1/transfers/onchain: withdrawal to a CKB testnet address; pending until it confirms. */
+export const createOnchainTransfer = async (
+  input: CreateOnchainTransferInput,
+  idempotencyKey: string,
+): Promise<Transfer> =>
+  (
+    await http.post<Transfer>(
+      '/transfers/onchain',
+      input,
+      withKey(idempotencyKey),
+    )
+  ).data
+
+/** POST /v1/transfers/onchain/preview: checks the address; with an amount, quotes the fee. */
+export const previewOnchain = async (
+  input: OnchainPreviewInput,
+  signal?: AbortSignal,
+): Promise<OnchainPreview> =>
+  (
+    await http.post<OnchainPreview>('/transfers/onchain/preview', input, {
+      signal,
+    })
   ).data
 
 /** POST /v1/transfers/invoice/preview: decodes an invoice and checks it can be paid. */

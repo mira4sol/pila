@@ -13,6 +13,7 @@ export type ErrorCode =
   | 'LIQUIDITY_UNAVAILABLE'
   | 'RATE_LIMITED'
   | 'UPSTREAM_ERROR'
+  | 'SERVICE_UNAVAILABLE'
   | 'INTERNAL_ERROR';
 
 export class AppError extends Error {

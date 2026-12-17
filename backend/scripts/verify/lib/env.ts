@@ -18,6 +18,11 @@ const envSchema = z.object({
   WORKER_POLL_INTERVAL_MS: z.coerce.number().int().positive().default(3000),
   /** Set to test the signed Anchor webhook; must match the server's value. */
   ANCHOR_WEBHOOK_SECRET: optional(z.string()),
+  CKB_RPC_URL: z.url().default('https://testnet.ckbapp.dev/'),
+  /** Funded testnet key that plays an outside wallet in the L1 scripts; else .local/l1-test-payer.key. */
+  L1_TEST_PAYER_PRIVATE_KEY: optional(z.string().regex(/^(0x)?[0-9a-fA-F]{64}$/)),
+  /** Waits for L1 confirmations: blocks are ~10 s apart, so 3 confirmations plus sweeps take minutes. */
+  VERIFY_L1_TIMEOUT_SECONDS: z.coerce.number().int().positive().default(900),
   VERIFY_OFFRAMP_TIMEOUT_SECONDS: z.coerce.number().int().positive().default(240),
 });
 

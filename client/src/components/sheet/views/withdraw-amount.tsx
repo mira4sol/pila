@@ -100,6 +100,7 @@ export const WithdrawAmountView = () => {
               fee: quote.fee,
               rate: quote.rate,
               receive: quote.receive,
+              l1Internal: withdraw.l1Internal,
             })}
           />
         ) : null}

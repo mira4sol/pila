@@ -15,6 +15,7 @@ export const API_ERROR_CODES = [
   'LIQUIDITY_UNAVAILABLE',
   'RATE_LIMITED',
   'UPSTREAM_ERROR',
+  'SERVICE_UNAVAILABLE',
   'INTERNAL_ERROR',
 ] as const
 export type ApiErrorCode = (typeof API_ERROR_CODES)[number]
@@ -200,13 +201,38 @@ export type CreateDepositInput = {
   readonly amount: DecimalString
 }
 
+/* ---------- L1 (CKB testnet) deposits ---------- */
+
+export type L1DepositAddress = {
+  readonly address: string
+  readonly network: 'testnet'
+  readonly requiredConfirmations: number
+  readonly qrData: string
+}
+
+export type L1DepositStatus = 'pending' | 'credited'
+
+export type L1Deposit = {
+  readonly id: string
+  readonly asset: ApiAssetSymbol
+  readonly amount: DecimalString
+  readonly status: L1DepositStatus
+  readonly txHash: string
+  readonly outputIndex: number
+  readonly blockNumber: number
+  readonly requiredConfirmations: number
+  readonly creditedAt: IsoDate | null
+  readonly createdAt: IsoDate
+}
+
 /* ---------- transfers ---------- */
 
 export type TransferStatus = 'pending' | 'succeeded' | 'failed'
 
 export type Transfer = {
   readonly id: string
-  readonly kind: 'internal' | 'external'
+  /** internal: between Pila users · external: Fiber · onchain: CKB L1 transaction. */
+  readonly kind: 'internal' | 'external' | 'onchain'
   readonly direction: 'sent' | 'received'
   readonly status: TransferStatus
   readonly asset: ApiAssetSymbol
@@ -215,8 +241,10 @@ export type Transfer = {
   readonly feeReserve: DecimalString
   readonly senderUserId: string
   readonly recipientUserId: string | null
-  /** Invoice or pubkey paid; only shown to the sender. */
+  /** Invoice, pubkey or CKB address paid; only shown to the sender. */
   readonly destination: string | null
+  /** Onchain transfers: the L1 transaction hash. Absent on transfers cached before L1 existed. */
+  readonly txHash?: string | null
   readonly counterpartyEmail: string | null
   readonly paymentHash: string | null
   readonly failureReason: string | null
@@ -236,6 +264,32 @@ export type CreateInternalTransferInput = {
   readonly asset: ApiAssetSymbol
   readonly amount: DecimalString
   readonly recipient: { readonly email: string } | { readonly userId: string }
+}
+
+export type CreateOnchainTransferInput = {
+  readonly asset: ApiAssetSymbol
+  readonly amount: DecimalString
+  /** CKB testnet address (ckt1…). */
+  readonly address: string
+}
+
+export type OnchainPreviewInput = {
+  readonly asset: ApiAssetSymbol
+  readonly amount?: DecimalString
+  readonly address: string
+}
+
+export type OnchainPreview = {
+  readonly asset: ApiAssetSymbol
+  /** The address as the server normalised it. */
+  readonly address: string
+  /** Another Pila user's deposit address: settled inside Pila, no fee. */
+  readonly internal: boolean
+  readonly minAmount: DecimalString | null
+  /** Network fee on top of the amount; null until an amount is given. */
+  readonly fee: DecimalString | null
+  readonly payable: boolean
+  readonly problem: string | null
 }
 
 export type CreateExternalTransferInput = {
@@ -458,11 +512,7 @@ export type NearbySettleResponse = {
 
 export type AdminUpdatableKycStatus = 'unverified' | 'pending' | 'verified'
 export type AdminUsersSort =
-  | 'holdings_desc'
-  | 'holdings_asc'
-  | 'newest'
-  | 'oldest'
-  | 'email_asc'
+  'holdings_desc' | 'holdings_asc' | 'newest' | 'oldest' | 'email_asc'
 
 export type AdminKycCounts = {
   readonly verified: number
@@ -615,10 +665,7 @@ export type AdminUsersResponse = {
 export type AdminUserTransaction = {
   readonly id: string
   readonly kind:
-    | 'deposit'
-    | 'internal_transfer'
-    | 'external_transfer'
-    | 'offramp'
+    'deposit' | 'internal_transfer' | 'external_transfer' | 'offramp'
   readonly direction: 'in' | 'out'
   readonly status: string
   readonly asset: ApiAssetSymbol

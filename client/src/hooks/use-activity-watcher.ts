@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react'
 import { useActivity } from '#/hooks/use-activity'
 import { refreshMoney } from '#/lib/queries'
 import { isLive } from '#/lib/transactions'
-import { onTransactionSettled } from '#/stores/actions'
+import { onTransactionAppeared, onTransactionSettled } from '#/stores/actions'
 import type { TxStatus } from '#/types/wallet'
 
 /**
@@ -26,6 +26,7 @@ export const useActivityWatcher = (): void => {
       if (was === undefined) {
         // Something new that already settled, e.g. a transfer from another user.
         if (tx.status === 'success') moneyMoved = true
+        else onTransactionAppeared(tx)
         continue
       }
       if (was === tx.status || isLive(tx)) continue

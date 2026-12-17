@@ -25,6 +25,7 @@ import {
 } from '#/lib/http_requests/recipients.request'
 import {
   createInternalTransfer,
+  createOnchainTransfer,
   createTransfer,
 } from '#/lib/http_requests/transfers.request'
 import { navigateTo } from '#/lib/navigation'
@@ -48,6 +49,7 @@ import {
   depositsQuery,
   meQuery,
   offrampQuery,
+  onchainPreviewQuery,
   recipientsQuery,
   refreshMoney,
   transferQuery,
@@ -64,8 +66,8 @@ import {
 import {
   BANK_WITHDRAW_FEE_RATE,
   DESTINATION_ERRORS,
+  addressError,
   bankWithdrawFee,
-  isValidAddress,
 } from '#/lib/withdraw'
 import type { WithdrawDestination } from '#/lib/withdraw'
 import { useActivityStore } from '#/stores/activity-store'
@@ -82,7 +84,7 @@ import { useUiStore } from '#/stores/ui-store'
 import type { SheetView } from '#/stores/ui-store'
 import { useUserStore } from '#/stores/user-store'
 import { useWalletStore } from '#/stores/wallet-store'
-import type { AuthSession, CreateRecipientInput } from '#/types/api'
+import type { AuthSession, CreateRecipientInput, Transfer } from '#/types/api'
 import type { Country, Recipient, Transaction, TxKind } from '#/types/wallet'
 
 const ui = () => useUiStore.getState()
@@ -181,6 +183,8 @@ export const chooseDestination = (dest: WithdrawDestination): void => {
     locked: false,
     fixed: false,
     errors: {},
+    checkingAddress: false,
+    l1Internal: false,
     nearbyMethod: null,
     nearbyRequest: null,
     nearbyDeviceName: '',
@@ -248,7 +252,7 @@ export const isDestinationReady = (
     case 'nearby':
       return Boolean(w.nearbyRequest)
     case 'l1':
-      return isValidAddress(w.address)
+      return addressError(w.address) === '' && w.address.trim() !== ''
     case 'bank':
       return Boolean(selectRecipient(w, recipients))
     case null:
@@ -284,13 +288,56 @@ export const continueFromDestination = (): void => {
     return
   }
   flow().patchWithdraw({ locked: false, fixed: false })
+  if (w.dest === 'l1') {
+    void checkL1Address()
+    return
+  }
   if (!isDestinationReady(w, readRecipients())) {
     if (w.dest === 'user')
       flow().setFieldError('email', DESTINATION_ERRORS.user)
-    if (w.dest === 'l1') flow().setFieldError('address', DESTINATION_ERRORS.l1)
     return
   }
   ui().goTo('w-amt')
+}
+
+/** A 4xx from the server about the address itself: shown on the field. */
+const isAddressRejection = (error: unknown): error is ApiError =>
+  error instanceof ApiError &&
+  (error.code === 'INVALID_DESTINATION' || error.code === 'VALIDATION_ERROR')
+
+/**
+ * Before the amount step, the server checks the CKB address: testnet, a lock someone can spend,
+ * not the user's own deposit address. It also says whether it is another Pila user's address.
+ */
+const checkL1Address = async (): Promise<void> => {
+  const w = flow().withdraw
+  const address = w.address.trim()
+  const local = addressError(address)
+  if (local || !address) {
+    flow().setFieldError('address', local || DESTINATION_ERRORS.l1)
+    return
+  }
+  if (w.checkingAddress) return
+  flow().patchWithdraw({ checkingAddress: true })
+  try {
+    const preview = await queryClient.fetchQuery(
+      onchainPreviewQuery({ asset: toApiAsset(w.asset), address }),
+    )
+    const now = flow().withdraw
+    // The user edited the address or left this step while the check ran.
+    if (now.dest !== 'l1' || now.address.trim() !== address) return
+    flow().patchWithdraw({
+      address: preview.address,
+      l1Internal: preview.internal,
+    })
+    if (ui().sheet.view === 'w-l1') ui().goTo('w-amt')
+  } catch (error) {
+    if (isAddressRejection(error))
+      flow().setFieldError('address', error.message)
+    else notifyError(error)
+  } finally {
+    flow().patchWithdraw({ checkingAddress: false })
+  }
 }
 
 export const fillInvoiceFromScan = (invoice: string): void => {
@@ -523,10 +570,25 @@ const submitWithdraw = async (
       clearActivePayerSession()
       return transferToTx(settledTransfer, now)
     }
-    case 'l1':
+    case 'l1': {
+      const body = { asset, amount, address: w.address.trim() }
+      const transfer = await createOnchainTransfer(
+        body,
+        idempotencyKey(WITHDRAW_SCOPE, body),
+      )
+      return recordTransfer(transfer)
+    }
     case null:
       return null
   }
+}
+
+/** Caches a transfer the server just returned and turns it into the app's Transaction. */
+const recordTransfer = (transfer: Transfer): Transaction => {
+  const now = Date.now()
+  queryClient.setQueryData(transferQuery(transfer.id).queryKey, transfer)
+  activity().upsertTransfer(transfer, now)
+  return transferToTx(transfer, now)
 }
 
 export const confirmWithdraw = async (): Promise<void> => {
@@ -608,6 +670,11 @@ export const createDepositInvoice = async (): Promise<void> => {
     if (error instanceof ApiError && error.code === 'KYC_REQUIRED')
       notifyError(error)
   }
+}
+
+/** Deposit with the user's own CKB testnet address: any amount, credited after confirmations. */
+export const openL1Deposit = (): void => {
+  ui().goTo('d-l1')
 }
 
 export const copyDepositInvoice = (): void => {
@@ -880,6 +947,24 @@ const onFinished = (tx: Transaction): void => {
       `${txTitle(tx)} ${tx.status === 'success' ? 'completed' : 'failed'}`,
       viewAction(tx.id),
     )
+}
+
+/**
+ * Something new showed up in the activity list. An L1 deposit seen on chain (still confirming)
+ * takes over the address screen if it is open; otherwise the user gets a toast.
+ */
+export const onTransactionAppeared = (tx: Transaction): void => {
+  if (tx.kind !== 'dl1' || tx.status !== 'pending') return
+  const { sheet } = ui()
+  if (sheet.open && sheet.view === 'd-l1') {
+    ui().setSheetTx(tx.id)
+    ui().replaceView('progress', { clearStack: true })
+    return
+  }
+  notify(
+    `${txAmountText(tx)} deposit seen on chain, confirming`,
+    viewAction(tx.id),
+  )
 }
 
 /** A transaction moved on from pending/open: update the sheet and tell the user. */

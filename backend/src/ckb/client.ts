@@ -36,7 +36,7 @@ const responseSchema = z.union([
   z.object({ error: z.object({ message: z.string() }) }),
 ]);
 
-/** The only module that calls the CKB (L1) node: its indexer, read-only. */
+/** Read-only calls to the CKB (L1) node and its indexer. Signing and sending live in ckb/wallet.ts. */
 const call = async <T extends z.ZodType>(
   method: string,
   params: unknown[],
@@ -54,7 +54,7 @@ const call = async <T extends z.ZodType>(
 };
 
 /** xUDT/sUDT cell data starts with the amount as a u128, little endian. */
-const udtAmount = (data: string | null | undefined): bigint => {
+export const udtAmount = (data: string | null | undefined): bigint => {
   const hex = (data ?? '0x').replace(/^0x/, '');
   if (hex.length < 32) return 0n;
   return Buffer.from(hex.slice(0, 32), 'hex').reduceRight((sum, byte) => (sum << 8n) + BigInt(byte), 0n);
@@ -102,3 +102,59 @@ export const getLockBalances = async (lock: Script): Promise<OnChainBalances> =>
   assets.CKB = freeCkb;
   return { freeCkb, assets };
 };
+
+const liveCellsSchema = z.object({
+  last_cursor: z.string(),
+  objects: z.array(
+    z.object({
+      block_number: hexSchema,
+      out_point: z.object({ tx_hash: hexSchema, index: hexSchema }),
+      output: z.object({ capacity: hexSchema, lock: rpcScriptSchema, type: rpcScriptSchema.nullish() }),
+      output_data: hexSchema.nullish(),
+    }),
+  ),
+});
+
+export interface LiveCell {
+  txHash: HexString;
+  index: number;
+  blockNumber: number;
+  /** Shannons. */
+  capacity: bigint;
+  type: Script | null;
+  data: HexString;
+}
+
+/** Every live (committed, unspent) cell under `lock`, oldest first, with the block it was created in. */
+export const listLiveCells = async (lock: Script, maxPages = MAX_PAGES): Promise<LiveCell[]> => {
+  const cells: LiveCell[] = [];
+  let cursor: string | null = null;
+  const searchKey = {
+    script: { code_hash: lock.codeHash, hash_type: lock.hashType, args: lock.args },
+    script_type: 'lock',
+    script_search_mode: 'exact',
+  };
+  for (let page = 0; page < maxPages; page += 1) {
+    const params: unknown[] = [searchKey, 'asc', `0x${PAGE_SIZE.toString(16)}`];
+    if (cursor) params.push(cursor);
+    const { objects, last_cursor } = await call('get_cells', params, liveCellsSchema);
+    for (const { block_number, out_point, output, output_data } of objects) {
+      cells.push({
+        txHash: out_point.tx_hash.toLowerCase() as HexString,
+        index: Number(BigInt(out_point.index)),
+        blockNumber: Number(BigInt(block_number)),
+        capacity: BigInt(output.capacity),
+        type: output.type
+          ? { codeHash: output.type.code_hash, hashType: output.type.hash_type, args: output.type.args }
+          : null,
+        data: output_data ?? '0x',
+      });
+    }
+    if (objects.length < PAGE_SIZE) break;
+    cursor = last_cursor;
+  }
+  return cells;
+};
+
+export const getTipBlockNumber = async (): Promise<number> =>
+  Number(BigInt(await call('get_tip_block_number', [], hexSchema)));

@@ -19,6 +19,8 @@ export interface DepositConfirmedEmailInput {
   amount: bigint;
   depositId: string;
   paymentHash: string;
+  /** Label for paymentHash; L1 transactions show 'Transaction hash'. */
+  hashLabel?: string;
   confirmedAt: Date;
   network: string;
 }
@@ -34,7 +36,7 @@ export const renderDepositConfirmedEmail = (input: DepositConfirmedEmailInput): 
     { label: 'Network', value: input.network },
     { label: 'Date', value: formatDateTime(input.confirmedAt) },
     { label: 'Reference', value: shorten(input.depositId, 8, 4), mono: true },
-    { label: 'Payment hash', value: shorten(input.paymentHash), mono: true },
+    { label: input.hashLabel ?? 'Payment hash', value: shorten(input.paymentHash), mono: true },
   ];
 
   const body = [

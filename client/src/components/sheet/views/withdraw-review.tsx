@@ -3,7 +3,7 @@ import { LockedNote } from '#/components/sheet/parts/panels'
 import { feeText, rateRow } from '#/components/sheet/parts/withdraw-quote'
 import { SheetFooter } from '#/components/ui/sheet-footer'
 import { SummaryList } from '#/components/ui/summary-list'
-import { ErrorText } from '#/components/ui/typography'
+import { ErrorText, Hint } from '#/components/ui/typography'
 import { useRecipients } from '#/hooks/use-recipients'
 import { useUsdValue } from '#/hooks/use-rates'
 import { useWithdrawQuote } from '#/hooks/use-withdraw-quote'
@@ -60,16 +60,21 @@ export const WithdrawReviewView = () => {
           ['Fee', feeText(quote.fee, asset, dest)],
           rateRow(recipient, quote.rate),
           ['They receive', quote.receive],
-          ['Arrives', withdrawEta(dest, recipient)],
+          ['Arrives', withdrawEta(dest, recipient, withdraw.l1Internal)],
           ['Total from wallet', assetAmount(amount + quote.fee, asset)],
         ]}
       />
       {quote.error ? (
         <ErrorText className="mx-0.5 mt-2.5 mb-0">{quote.error}</ErrorText>
+      ) : dest === 'l1' && !withdraw.l1Internal ? (
+        <Hint className="mx-0.5 mt-2.5 mb-0">
+          On-chain sends cannot be reversed. Check the address before you
+          confirm.
+        </Hint>
       ) : null}
       <SheetFooter
         onClick={() => void confirmWithdraw()}
-        disabled={Boolean(quote.error)}
+        disabled={Boolean(quote.error) || (dest === 'l1' && quote.isQuoting)}
         busy={withdraw.submitting}
         busyLabel={
           nearby

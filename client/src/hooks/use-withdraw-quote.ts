@@ -5,11 +5,11 @@ import { toApiAmount, toApiAsset, toNumber } from '#/lib/api-assets'
 import { assetAmount } from '#/lib/assets'
 import { ngn, usd } from '#/lib/format'
 import { errorMessage } from '#/lib/http-client'
-import { offrampQuoteQuery } from '#/lib/queries'
+import { offrampQuoteQuery, onchainPreviewQuery } from '#/lib/queries'
 import { railFor } from '#/lib/recipients'
 import { withdrawFeeOf } from '#/stores/flow-store'
 import type { WithdrawFlow } from '#/stores/flow-store'
-import type { OfframpInput } from '#/types/api'
+import type { OfframpInput, OnchainPreviewInput } from '#/types/api'
 import type { Recipient } from '#/types/wallet'
 
 export type WithdrawQuote = {
@@ -40,7 +40,20 @@ const quoteInput = (
   }
 }
 
-/** Fee, rate and "they receive" for the withdrawal being set up; bank payouts are quoted by the API. */
+const onchainInput = (
+  w: WithdrawFlow,
+  amount: string,
+): OnchainPreviewInput | null => {
+  const address = w.address.trim()
+  if (w.dest !== 'l1' || !address || !(parseFloat(amount) > 0)) return null
+  return {
+    asset: toApiAsset(w.asset),
+    amount: toApiAmount(amount),
+    address,
+  }
+}
+
+/** Fee, rate and "they receive" for the withdrawal being set up; bank and L1 sends are quoted by the API. */
 export const useWithdrawQuote = (
   w: WithdrawFlow,
   recipient: Recipient | undefined,
@@ -53,6 +66,12 @@ export const useWithdrawQuote = (
       input ?? { asset: 'CKB', amount: '0', recipientId: '' },
     ),
     enabled: input !== null,
+    retry: false,
+  })
+  const chainInput = onchainInput(w, amountText)
+  const chain = useQuery({
+    ...onchainPreviewQuery(chainInput ?? { asset: 'CKB', address: '' }),
+    enabled: chainInput !== null,
     retry: false,
   })
 
@@ -73,6 +92,23 @@ export const useWithdrawQuote = (
       ? ngn(toNumber(data.fiat.amount) ?? 0)
       : usd(toNumber(data.fiat.amount) ?? 0)
     : estimate()
+
+  if (chainInput) {
+    const preview = settled ? chain.data : undefined
+    const chainError =
+      settled && chain.isError
+        ? errorMessage(chain.error)
+        : preview && !preview.payable
+          ? (preview.problem ?? 'Cannot send this amount.')
+          : ''
+    return {
+      fee: preview?.fee ? (toNumber(preview.fee) ?? fee) : fee,
+      rate,
+      receive: assetAmount(amount, w.asset),
+      error: chainError,
+      isQuoting: !settled || chain.isFetching,
+    }
+  }
 
   return {
     fee,

@@ -5,6 +5,7 @@ import { sendEmail } from '../../emails/send-email.js';
 import { renderOfframpCompletedEmail } from '../../emails/offramp-completed-email.js';
 import { renderWithdrawalConfirmedEmail } from '../../emails/withdrawal-confirmed-email.js';
 import type { InvoiceRecord } from '../../repositories/invoices.repository.js';
+import type { L1DepositRecord } from '../../repositories/l1.repository.js';
 import type { OfframpRecord } from '../../repositories/offramps.repository.js';
 import { formatMinorUnits } from '../../utils/money.js';
 import { PRICE_DECIMALS } from '../prices/prices.service.js';
@@ -13,7 +14,9 @@ import { findUserById } from '../../repositories/users.repository.js';
 import { logger } from '../../utils/logger.js';
 
 const { network } = config.fiber;
-const NETWORK_LABEL = `Fiber Network · ${network.charAt(0).toUpperCase()}${network.slice(1)}`;
+const NETWORK_NAME = `${network.charAt(0).toUpperCase()}${network.slice(1)}`;
+const NETWORK_LABEL = `Fiber Network · ${NETWORK_NAME}`;
+const L1_NETWORK_LABEL = `Nervos Network (Layer 1) · ${NETWORK_NAME}`;
 
 const recipientEmail = async (userId: string): Promise<string> => {
   const user = await findUserById(db, userId);
@@ -58,6 +61,24 @@ export const notifyDepositConfirmed = (deposit: InvoiceRecord): Promise<void> =>
     });
   });
 
+/** Call once, after the L1 deposit's credit has committed. */
+export const notifyL1DepositConfirmed = (deposit: L1DepositRecord): Promise<void> =>
+  deliver('deposit_confirmed', { l1DepositId: deposit.id }, async () => {
+    const to = await recipientEmail(deposit.userId);
+    await sendEmail({
+      to,
+      ...renderDepositConfirmedEmail({
+        asset: deposit.asset,
+        amount: deposit.amount,
+        depositId: deposit.id,
+        paymentHash: deposit.txHash,
+        hashLabel: 'Transaction hash',
+        confirmedAt: deposit.creditedAt ?? new Date(),
+        network: L1_NETWORK_LABEL,
+      }),
+    });
+  });
+
 /** Call once, with the offramp returned by the conditional update that marked it completed. */
 export const notifyOfframpCompleted = (offramp: OfframpRecord): Promise<void> =>
   deliver('offramp_completed', { offrampId: offramp.id }, async () => {
@@ -98,9 +119,10 @@ export const notifyWithdrawalConfirmed = (transfer: TransferRecord): Promise<voi
         fee: transfer.fee,
         transferId: transfer.id,
         destination: transfer.destination ?? '',
-        paymentHash: transfer.fiberPaymentHash,
+        ...(transfer.kind === 'onchain'
+          ? { paymentHash: transfer.chainTxHash, hashLabel: 'Transaction hash', network: L1_NETWORK_LABEL }
+          : { paymentHash: transfer.fiberPaymentHash, network: NETWORK_LABEL }),
         confirmedAt: transfer.updatedAt,
-        network: NETWORK_LABEL,
       }),
     });
   });

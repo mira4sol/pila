@@ -54,10 +54,9 @@ export const WITHDRAW_OPTIONS: readonly WithdrawOption[] = [
   {
     id: 'l1',
     icon: 'cube',
-    title: 'Send to public address',
+    title: 'Send to a Nervos address',
     description:
-      'Move funds to a CKB Layer 1 address. Confirms in about a minute.',
-    comingSoon: true,
+      'Withdraw to any Nervos Network Layer 1 wallet (testnet). Arrives in a minute or two.',
   },
   {
     id: 'bank',
@@ -72,11 +71,22 @@ export const WITHDRAW_OPTIONS: readonly WithdrawOption[] = [
 export const DESTINATION_ERRORS = {
   user: 'Enter a valid email address, like name@example.com.',
   inv: 'This does not look like a Fiber invoice. Invoices start with fibb1.',
-  l1: 'Enter a CKB address that starts with ckb1.',
+  l1: 'Enter a Nervos testnet address. It starts with ckt1.',
+  l1Mainnet:
+    'This is a Nervos mainnet address. Pila supports testnet addresses (ckt1…) only for now.',
 } as const
 
 export const isValidAddress = (value: string): boolean =>
   PATTERNS.address.test(value.trim())
+
+/** Field error for a typed CKB address, or '' when it looks right. */
+export const addressError = (value: string): string => {
+  const trimmed = value.trim()
+  if (!trimmed || PATTERNS.address.test(trimmed)) return ''
+  return PATTERNS.mainnetAddress.test(trimmed)
+    ? DESTINATION_ERRORS.l1Mainnet
+    : DESTINATION_ERRORS.l1
+}
 
 export const looksLikeInvoice = (value: string): boolean =>
   PATTERNS.invoice.test(value.trim())
@@ -84,6 +94,8 @@ export const looksLikeInvoice = (value: string): boolean =>
 export const withdrawEta = (
   dest: WithdrawDestination | null,
   recipient: Recipient | undefined,
+  /** The CKB address belongs to a Pila user: settled inside Pila. */
+  l1Internal = false,
 ): string => {
   if (dest === 'bank' && recipient) {
     if (recipient.country === 'NG') return 'Within minutes'
@@ -91,7 +103,7 @@ export const withdrawEta = (
       ? 'Same business day'
       : '1 to 3 business days'
   }
-  return dest === 'l1' ? 'About a minute' : 'Instantly'
+  return dest === 'l1' && !l1Internal ? 'In a minute or two' : 'Instantly'
 }
 
 export const recipientAccountLine = (r: Recipient): string =>
@@ -112,6 +124,7 @@ type DestinationFields = {
   readonly address: string
   readonly nearbyMethod?: NearbyTransportMethod | null
   readonly nearbyRequest?: NearbyPaymentRequest | null
+  readonly l1Internal?: boolean
 }
 
 export const destinationInfo = (
@@ -122,6 +135,7 @@ export const destinationInfo = (
     address,
     nearbyMethod,
     nearbyRequest,
+    l1Internal,
   }: DestinationFields,
   recipient: Recipient | undefined,
 ): DestinationInfo => {
@@ -142,7 +156,9 @@ export const destinationInfo = (
   if (dest === 'l1')
     return {
       icon: 'cube',
-      label: 'CKB address',
+      label: l1Internal
+        ? 'Pila user’s Nervos address'
+        : 'Nervos address (testnet)',
       value: shorten(address.trim(), 12, 8),
     }
   if (!recipient) return { icon: 'bank', label: '', value: '' }

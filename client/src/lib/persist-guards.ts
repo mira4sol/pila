@@ -2,6 +2,7 @@ import { isApiAssetSymbol } from '#/lib/api-assets'
 import {
   isArrayOf,
   isBoolean,
+  isFiniteNumber,
   isNullableNumber,
   isNullableString,
   isOneOf,
@@ -11,6 +12,8 @@ import {
 import type {
   Deposit,
   DepositStatus,
+  L1Deposit,
+  L1DepositStatus,
   KycStatus,
   Offramp,
   OfframpStatus,
@@ -48,7 +51,11 @@ const DEPOSIT_STATUSES = [
   'expired',
   'cancelled',
 ] as const satisfies readonly DepositStatus[]
-const TRANSFER_KINDS = ['internal', 'external'] as const
+const L1_DEPOSIT_STATUSES = [
+  'pending',
+  'credited',
+] as const satisfies readonly L1DepositStatus[]
+const TRANSFER_KINDS = ['internal', 'external', 'onchain'] as const
 const TRANSFER_DIRECTIONS = ['sent', 'received'] as const
 const TRANSFER_STATUSES = [
   'pending',
@@ -139,6 +146,19 @@ export const isDeposit = (value: unknown): value is Deposit =>
   isNullableString(value.paidAt) &&
   isString(value.createdAt)
 
+export const isL1Deposit = (value: unknown): value is L1Deposit =>
+  isRecord(value) &&
+  isString(value.id) &&
+  isApiAssetSymbol(value.asset) &&
+  isString(value.amount) &&
+  isOneOf(value.status, L1_DEPOSIT_STATUSES) &&
+  isString(value.txHash) &&
+  isFiniteNumber(value.outputIndex) &&
+  isFiniteNumber(value.blockNumber) &&
+  isFiniteNumber(value.requiredConfirmations) &&
+  isNullableString(value.creditedAt) &&
+  isString(value.createdAt)
+
 export const isTransfer = (value: unknown): value is Transfer =>
   isRecord(value) &&
   isString(value.id) &&
@@ -152,6 +172,7 @@ export const isTransfer = (value: unknown): value is Transfer =>
   isString(value.senderUserId) &&
   isNullableString(value.recipientUserId) &&
   isNullableString(value.destination) &&
+  (value.txHash === undefined || isNullableString(value.txHash)) &&
   isNullableString(value.counterpartyEmail) &&
   isNullableString(value.paymentHash) &&
   isNullableString(value.failureReason) &&

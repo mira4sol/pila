@@ -3,6 +3,8 @@ import { parseActivityId, withExpiry } from '#/lib/activity'
 import {
   depositQuery,
   depositsQuery,
+  l1DepositQuery,
+  l1DepositsQuery,
   offrampQuery,
   offrampsQuery,
   transferQuery,
@@ -39,13 +41,15 @@ const combineStatus = (
   retry: () => results.forEach((r) => void r.refetch()),
 })
 
-/** Deposits, transfers and bank withdrawals as one persisted list, kept fresh by polling. */
+/** Deposits (Fiber and L1), transfers and bank withdrawals as one persisted list, kept fresh by polling. */
 export const useActivity = (): ActivityState => {
   const now = useNow()
   const { isError, retry } = useQueries({
     queries: [depositsQuery, transfersQuery, offrampsQuery],
     combine: combineStatus,
   })
+  // Polled with the rest, but kept out of the error state: L1 can be off on the server.
+  useQuery(l1DepositsQuery)
   const transactions = useActivityStore((s) => s.transactions)
   const hasLoaded = useActivityStore(hasLoadedActivity)
   return {
@@ -69,6 +73,10 @@ export const useTransaction = (
   useQuery({
     ...depositQuery(id),
     enabled: parsed?.source === 'dep',
+  })
+  useQuery({
+    ...l1DepositQuery(id),
+    enabled: parsed?.source === 'dl1',
   })
   useQuery({
     ...transferQuery(id),

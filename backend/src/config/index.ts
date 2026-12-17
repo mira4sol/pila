@@ -38,6 +38,20 @@ const envSchema = z.object({
   WORKER_POLL_INTERVAL_MS: z.coerce.number().int().positive().default(3000),
   /** CKB node RPC with the indexer module, for reading the Fiber node's on-chain (L1) balance. */
   CKB_RPC_URL: z.url().default('https://testnet.ckbapp.dev/'),
+  /**
+   * Seed (32 bytes hex) for Pila's L1 keys: each user's deposit address and the hot wallet that
+   * pays L1 withdrawals are derived from it. Unset: L1 deposits and withdrawals are off.
+   */
+  L1_WALLET_SEED: z.preprocess(
+    (value) => (value === '' ? undefined : value),
+    z
+      .string()
+      .regex(/^(0x)?[0-9a-fA-F]{64}$/, 'L1_WALLET_SEED must be 32 bytes of hex')
+      .optional(),
+  ),
+  /** Blocks on top of an L1 deposit (or withdrawal) before it counts as final. */
+  L1_CONFIRMATIONS: z.coerce.number().int().min(1).default(6),
+  L1_POLL_INTERVAL_MS: z.coerce.number().int().positive().default(15_000),
   /** Keeps a funded public channel open per asset (see config/liquidity.ts). */
   CHANNEL_KEEPER_ENABLED: z.stringbool().default(true),
   CHANNEL_KEEPER_INTERVAL_MS: z.coerce.number().int().positive().default(60_000),
@@ -112,6 +126,11 @@ export const config = {
   },
   worker: { pollIntervalMs: env.WORKER_POLL_INTERVAL_MS },
   ckb: { rpcUrl: env.CKB_RPC_URL },
+  l1: {
+    seed: env.L1_WALLET_SEED ? env.L1_WALLET_SEED.replace(/^0x/i, '').toLowerCase() : null,
+    confirmations: env.L1_CONFIRMATIONS,
+    pollIntervalMs: env.L1_POLL_INTERVAL_MS,
+  },
   deposits: { inboundCheck: env.DEPOSIT_INBOUND_CHECK },
   channelKeeper: {
     enabled: env.CHANNEL_KEEPER_ENABLED,

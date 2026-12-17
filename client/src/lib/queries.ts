@@ -1,6 +1,11 @@
 import { queryOptions } from '@tanstack/react-query'
 import type { QueryKey } from '@tanstack/react-query'
-import { isLiveDeposit, isLiveOfframp, isLiveTransfer } from '#/lib/activity'
+import {
+  isLiveDeposit,
+  isLiveL1Deposit,
+  isLiveOfframp,
+  isLiveTransfer,
+} from '#/lib/activity'
 import {
   getAdminOverview,
   getAdminUserDetail,
@@ -10,7 +15,13 @@ import {
   listNgBanks,
   resolveNgAccount,
 } from '#/lib/http_requests/banks.request'
-import { getDeposit, listDeposits } from '#/lib/http_requests/deposits.request'
+import {
+  getDeposit,
+  getL1Deposit,
+  getL1DepositAddress,
+  listDeposits,
+  listL1Deposits,
+} from '#/lib/http_requests/deposits.request'
 import {
   getOfframp,
   listOfframps,
@@ -23,6 +34,7 @@ import { listRecipients } from '#/lib/http_requests/recipients.request'
 import {
   getTransfer,
   listTransfers,
+  previewOnchain,
 } from '#/lib/http_requests/transfers.request'
 import { getMe } from '#/lib/http_requests/users.request'
 import { getWalletTotal } from '#/lib/http_requests/wallet.request'
@@ -30,7 +42,15 @@ import { queryClient } from '#/lib/query-client'
 import { useActivityStore } from '#/stores/activity-store'
 import { useUserStore } from '#/stores/user-store'
 import { useWalletStore } from '#/stores/wallet-store'
-import type { AdminUsersQuery, OfframpInput } from '#/types/api'
+import type {
+  AdminUsersQuery,
+  L1Deposit,
+  OfframpInput,
+  OnchainPreview,
+  OnchainPreviewInput,
+} from '#/types/api'
+import type { AssetSymbol } from '#/types/wallet'
+import { toApiAsset, toNumber } from '#/lib/api-assets'
 
 /** Newest items fetched per activity source. */
 export const ACTIVITY_LIMIT = 100
@@ -121,6 +141,26 @@ export const depositsQuery = queryOptions({
     query.state.data?.some(isLiveDeposit) ? LIVE_POLL_MS : IDLE_POLL_MS,
 })
 
+/** The server has L1 turned off (no L1_WALLET_SEED): there is nothing to list. */
+export const isL1Off = (error: unknown): boolean =>
+  error instanceof ApiError && error.code === 'SERVICE_UNAVAILABLE'
+
+export const l1DepositsQuery = queryOptions({
+  queryKey: [...ACTIVITY_KEY, 'l1-deposits'],
+  queryFn: async (): Promise<readonly L1Deposit[]> => {
+    const deposits = await listL1Deposits({ limit: ACTIVITY_LIMIT }).catch(
+      (error: unknown) => {
+        if (isL1Off(error)) return []
+        throw error
+      },
+    )
+    useActivityStore.getState().setL1Deposits(deposits, Date.now())
+    return deposits
+  },
+  refetchInterval: (query) =>
+    query.state.data?.some(isLiveL1Deposit) ? LIVE_POLL_MS : IDLE_POLL_MS,
+})
+
 export const transfersQuery = queryOptions({
   queryKey: [...ACTIVITY_KEY, 'transfers'],
   queryFn: async () => {
@@ -161,6 +201,22 @@ export const depositQuery = (id: string) => {
   })
 }
 
+export const l1DepositQuery = (id: string) => {
+  const queryKey = ['l1-deposit', id] as const
+  return queryOptions({
+    queryKey,
+    queryFn: async () => {
+      const deposit = await watchStatus(queryKey, () => getL1Deposit(id))
+      useActivityStore.getState().upsertL1Deposit(deposit, Date.now())
+      return deposit
+    },
+    refetchInterval: (query) =>
+      query.state.data && isLiveL1Deposit(query.state.data)
+        ? DETAIL_POLL_MS
+        : false,
+  })
+}
+
 export const transferQuery = (id: string) => {
   const queryKey = ['transfer', id] as const
   return queryOptions({
@@ -191,6 +247,47 @@ export const offrampQuery = (id: string) => {
         ? DETAIL_POLL_MS
         : false,
   })
+}
+
+/* ---------- L1 (CKB testnet) ---------- */
+
+/** The user's own deposit address; it never changes, so it is fetched once. */
+export const l1AddressQuery = queryOptions({
+  queryKey: ['l1-address'],
+  queryFn: getL1DepositAddress,
+  staleTime: Infinity,
+  retry: (failureCount, error) => !isL1Off(error) && failureCount < 2,
+})
+
+/** Address check and, with an amount, the network fee and minimum for an L1 withdrawal. */
+export const onchainPreviewQuery = (input: OnchainPreviewInput) =>
+  queryOptions({
+    queryKey: ['onchain-preview', input],
+    queryFn: ({ signal }) => previewOnchain(input, signal),
+    staleTime: 15_000,
+  })
+
+/**
+ * The CKB network fee last quoted for sending `asset` to `address`, in display units; 0 when none
+ * has been quoted yet. The fee hardly depends on the amount, so any recent quote will do.
+ */
+export const cachedOnchainFee = (
+  asset: AssetSymbol,
+  address: string,
+): number => {
+  const apiAsset = toApiAsset(asset)
+  const quotes = queryClient.getQueriesData<OnchainPreview>({
+    queryKey: ['onchain-preview'],
+  })
+  const fees = quotes.flatMap(([, data]) =>
+    data &&
+    data.asset === apiAsset &&
+    data.address === address &&
+    data.fee !== null
+      ? [toNumber(data.fee) ?? 0]
+      : [],
+  )
+  return fees.length ? Math.max(...fees) : 0
 }
 
 /* ---------- recipients & banks ---------- */

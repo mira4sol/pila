@@ -52,7 +52,9 @@ export const ledgerTxType = pgEnum('ledger_tx_type', [
   'offramp_reverse',
 ]);
 export const invoiceStatus = pgEnum('invoice_status', ['open', 'paid', 'expired', 'cancelled']);
-export const transferKind = pgEnum('transfer_kind', ['internal', 'external']);
+/** internal: ledger move between users; external: Fiber payment; onchain: CKB L1 transaction. */
+export const transferKind = pgEnum('transfer_kind', ['internal', 'external', 'onchain']);
+export const l1DepositStatus = pgEnum('l1_deposit_status', ['pending', 'credited']);
 export const transferStatus = pgEnum('transfer_status', ['pending', 'succeeded', 'failed']);
 export const idempotencyStatus = pgEnum('idempotency_status', ['in_progress', 'completed']);
 export const recipientCountry = pgEnum('recipient_country', ['NG', 'US']);
@@ -252,10 +254,15 @@ export const transfers = pgTable(
       .$default(() => 0n),
     status: transferStatus('status').notNull(),
     fiberPaymentHash: text('fiber_payment_hash'),
+    /** Onchain transfers: hash of the L1 transaction, set together with chainTx before it is broadcast. */
+    chainTxHash: text('chain_tx_hash'),
+    /** Onchain transfers: the signed L1 transaction (molecule hex), kept so it can be rebroadcast. */
+    chainTx: text('chain_tx'),
     failureReason: text('failure_reason'),
     ...timestamps,
   },
   (t) => [
+    uniqueIndex('transfers_chain_tx_hash_key').on(t.chainTxHash),
     // One live payment per hash; a failed (refunded) attempt must not block a retry of the same invoice.
     uniqueIndex('transfers_active_payment_hash_key')
       .on(t.fiberPaymentHash)
@@ -264,13 +271,72 @@ export const transfers = pgTable(
     check(
       'transfers_kind_target',
       sql`(${t.kind} = 'internal' AND ${t.recipientUserId} IS NOT NULL AND ${t.recipientUserId} <> ${t.senderUserId})
-        OR (${t.kind} = 'external' AND ${t.destination} IS NOT NULL)`,
+        OR (${t.kind} IN ('external', 'onchain') AND ${t.destination} IS NOT NULL)`,
     ),
     index('transfers_pending_idx')
       .on(t.status)
       .where(sql`${t.status} = 'pending'`),
     index('transfers_sender_idx').on(t.senderUserId, t.createdAt),
     index('transfers_recipient_idx').on(t.recipientUserId, t.createdAt),
+  ],
+);
+
+/**
+ * One L1 deposit address per user. Its key is derived from L1_WALLET_SEED and the user id, so only
+ * the public parts are stored.
+ */
+export const l1DepositAddresses = pgTable(
+  'l1_deposit_addresses',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id),
+    address: text('address').notNull(),
+    /** Secp256k1/blake160 lock args (0x + 20 bytes): what deposits and transfers are matched on. */
+    lockArgs: text('lock_args').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    unique('l1_deposit_addresses_user_key').on(t.userId),
+    unique('l1_deposit_addresses_lock_args_key').on(t.lockArgs),
+  ],
+);
+
+/**
+ * A cell that arrived at a user's L1 deposit address. Pending until it has enough confirmations,
+ * then credited once; afterwards swept to the hot wallet (sweepTxHash, then sweptAt when committed).
+ */
+export const l1Deposits = pgTable(
+  'l1_deposits',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id),
+    asset: text('asset').notNull(),
+    /** What the user is credited: shannons for CKB, UDT base units for a token. */
+    amount: amount('amount').notNull(),
+    /** The cell's CKB capacity, in shannons (for a UDT deposit, CKB the sender locked with the token). */
+    capacity: amount('capacity').notNull(),
+    txHash: text('tx_hash').notNull(),
+    outputIndex: integer('output_index').notNull(),
+    blockNumber: integer('block_number').notNull(),
+    status: l1DepositStatus('status').notNull().default('pending'),
+    creditedAt: timestamp('credited_at', { withTimezone: true }),
+    sweepTxHash: text('sweep_tx_hash'),
+    sweepSentAt: timestamp('sweep_sent_at', { withTimezone: true }),
+    sweptAt: timestamp('swept_at', { withTimezone: true }),
+    ...timestamps,
+  },
+  (t) => [
+    unique('l1_deposits_out_point_key').on(t.txHash, t.outputIndex),
+    check('l1_deposits_amount_positive', sql`${t.amount} > 0`),
+    check('l1_deposits_credited', sql`(${t.status} = 'credited') = (${t.creditedAt} IS NOT NULL)`),
+    index('l1_deposits_user_idx').on(t.userId, t.createdAt),
+    index('l1_deposits_unswept_idx')
+      .on(t.status)
+      .where(sql`${t.sweptAt} IS NULL`),
   ],
 );
 
@@ -490,6 +556,8 @@ export type LedgerTransaction = typeof ledgerTransactions.$inferSelect;
 export type LedgerEntry = typeof ledgerEntries.$inferSelect;
 export type Invoice = typeof invoices.$inferSelect;
 export type Transfer = typeof transfers.$inferSelect;
+export type L1DepositAddress = typeof l1DepositAddresses.$inferSelect;
+export type L1Deposit = typeof l1Deposits.$inferSelect;
 export type Recipient = typeof recipients.$inferSelect;
 export type NewRecipient = typeof recipients.$inferInsert;
 export type BankAccountType = (typeof bankAccountType.enumValues)[number];

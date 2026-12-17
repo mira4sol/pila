@@ -14,6 +14,8 @@ type QuoteRowsInput = {
   readonly rate: number | null
   /** What the receiver gets, already formatted. */
   readonly receive: string
+  /** The CKB address belongs to a Pila user. */
+  readonly l1Internal?: boolean
 }
 
 export const feeText = (
@@ -41,5 +43,5 @@ export const quoteRows = (input: QuoteRowsInput): (SummaryRow | null)[] => [
   ['Fee', feeText(input.fee, input.asset, input.dest)],
   rateRow(input.recipient, input.rate),
   ['They receive', input.receive],
-  ['Arrives', withdrawEta(input.dest, input.recipient)],
+  ['Arrives', withdrawEta(input.dest, input.recipient, input.l1Internal)],
 ]

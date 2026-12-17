@@ -23,19 +23,22 @@ import {
   copyDepositInvoice,
   createDepositInvoice,
   openDepositNearby,
+  openL1Deposit,
   sharePaymentLink,
 } from '#/stores/actions'
 import { useNow } from '#/stores/clock-store'
 import { useFlowStore } from '#/stores/flow-store'
 import type { DepositFlow, DepositMethod } from '#/stores/flow-store'
 
+/** Smallest CKB output the chain accepts (a 61-byte cell). */
+const MIN_CKB_CELL = 61
+
 const METHOD_OPTIONS = [
   { value: 'inv', label: 'Fiber invoice', caption: 'Instant, fixed amount' },
   {
     value: 'l1',
-    label: 'Public address',
-    caption: 'Coming soon',
-    disabled: true,
+    label: 'Nervos address',
+    caption: 'Any amount, on-chain',
   },
 ] as const satisfies readonly {
   value: DepositMethod
@@ -76,6 +79,16 @@ const MethodAndAsset = () => {
         disabled={deposit.busy}
         onChange={(method) => patch({ method, createError: '' })}
       />
+      {deposit.method === 'inv' ? <AssetPicker /> : null}
+    </>
+  )
+}
+
+const AssetPicker = () => {
+  const deposit = useFlowStore((s) => s.deposit)
+  const patch = useFlowStore((s) => s.patchDeposit)
+  return (
+    <>
       <Label>Asset</Label>
       <div
         className="scrollbar-none -mx-0.5 flex gap-2 overflow-x-auto py-1"
@@ -152,14 +165,34 @@ const InvoiceAmountForm = () => {
   )
 }
 
-/** Deposit step 1: choose method, asset and amount. */
+/** One address takes every asset, so the L1 path skips the asset and amount. */
+const L1Intro = () => (
+  <>
+    <ul className="m-0 mt-3 flex flex-col gap-2 p-0 text-[14px] text-mu">
+      <li className="flex items-center gap-2.5">
+        <Icon name="check" />
+        Send CKB, sUSD, rUSD or cWBTC from any Nervos Network wallet (testnet).
+      </li>
+      <li className="flex items-center gap-2.5">
+        <Icon name="check" />
+        Any amount. It reaches your balance after a few block confirmations.
+      </li>
+      <li className="flex items-center gap-2.5">
+        <Icon name="check" />A CKB deposit must be at least {MIN_CKB_CELL} CKB
+        (the size of one cell).
+      </li>
+    </ul>
+    <SheetFooter onClick={openL1Deposit}>Show deposit address</SheetFooter>
+  </>
+)
+
+/** Deposit step 1: choose method; for an invoice also asset and amount. */
 export const DepositMainView = () => {
-  // Public-address deposits are "Coming soon" (no on-chain support in the API yet).
   const method = useFlowStore((s) => s.deposit.method)
   return (
     <>
       <MethodAndAsset />
-      {method === 'inv' ? <InvoiceAmountForm /> : null}
+      {method === 'inv' ? <InvoiceAmountForm /> : <L1Intro />}
     </>
   )
 }

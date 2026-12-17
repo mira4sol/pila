@@ -33,7 +33,7 @@ export const createdDepositSchema = depositSchema.extend({ qrData: z.string() })
 
 export const transferSchema = z.object({
   id: z.uuid(),
-  kind: z.enum(['internal', 'external']),
+  kind: z.enum(['internal', 'external', 'onchain']),
   direction: z.enum(['sent', 'received']),
   status: z.enum(['pending', 'succeeded', 'failed']),
   asset: z.string(),
@@ -43,12 +43,46 @@ export const transferSchema = z.object({
   senderUserId: z.string(),
   recipientUserId: z.string().nullable(),
   destination: z.string().nullable(),
+  txHash: z.string().nullable(),
   paymentHash: z.string().nullable(),
   failureReason: z.string().nullable(),
   createdAt: z.string(),
   updatedAt: z.string(),
 });
 export type TransferView = z.infer<typeof transferSchema>;
+
+export const l1AddressSchema = z.object({
+  address: z.string().startsWith('ckt1'),
+  network: z.literal('testnet'),
+  requiredConfirmations: z.number().int().positive(),
+  qrData: z.string().startsWith('data:image/png;base64,'),
+});
+
+export const l1DepositSchema = z.object({
+  id: z.uuid(),
+  asset: z.string(),
+  amount: z.string(),
+  status: z.enum(['pending', 'credited']),
+  txHash: z.string(),
+  outputIndex: z.number().int(),
+  blockNumber: z.number().int(),
+  requiredConfirmations: z.number().int(),
+  creditedAt: z.string().nullable(),
+  createdAt: z.string(),
+});
+export type L1DepositView = z.infer<typeof l1DepositSchema>;
+
+export const l1DepositsSchema = z.object({ deposits: z.array(l1DepositSchema) });
+
+export const onchainPreviewSchema = z.object({
+  asset: z.string(),
+  address: z.string(),
+  internal: z.boolean(),
+  minAmount: z.string().nullable(),
+  fee: z.string().nullable(),
+  payable: z.boolean(),
+  problem: z.string().nullable(),
+});
 
 export const walletTransactionsSchema = z.object({
   transactions: z.array(

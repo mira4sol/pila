@@ -4,6 +4,8 @@ import { bankWithdrawFee } from '#/lib/withdraw'
 import type {
   Deposit,
   DepositStatus,
+  L1Deposit,
+  L1DepositStatus,
   Offramp,
   OfframpStatus,
   PayoutRail,
@@ -13,12 +15,13 @@ import type {
 import type { BankPayout, Transaction, TxKind, TxStatus } from '#/types/wallet'
 
 /*
- * The wallet's activity is three API resources: deposits (Fiber invoices),
- * transfers (to Pila users and over Fiber) and off-ramps (bank payouts).
- * Each becomes the app's Transaction; its id says which one it came from.
+ * The wallet's activity is four API resources: deposits (Fiber invoices),
+ * L1 deposits (to the user's CKB address), transfers (to Pila users, over
+ * Fiber and on chain) and off-ramps (bank payouts). Each becomes the app's
+ * Transaction; its id says which one it came from.
  */
 
-export const ACTIVITY_SOURCES = ['dep', 'trf', 'off'] as const
+export const ACTIVITY_SOURCES = ['dep', 'dl1', 'trf', 'off'] as const
 export type ActivitySource = (typeof ACTIVITY_SOURCES)[number]
 
 export const activityId = (source: ActivitySource, id: string): string =>
@@ -70,6 +73,27 @@ export const depositToTx = (d: Deposit, checkedAt: number): Transaction =>
     sessionId: d.shortId ?? undefined,
   })
 
+/* ---------- L1 deposits ---------- */
+
+const L1_DEPOSIT_STATUS: Record<L1DepositStatus, TxStatus> = {
+  pending: 'pending',
+  credited: 'success',
+}
+
+export const l1DepositToTx = (d: L1Deposit, checkedAt: number): Transaction =>
+  build({
+    id: activityId('dl1', d.id),
+    ref: d.txHash,
+    kind: 'dl1',
+    asset: fromApiAsset(d.asset),
+    amount: toNumber(d.amount),
+    fee: 0,
+    ts: Date.parse(d.createdAt),
+    status: L1_DEPOSIT_STATUS[d.status],
+    checkedAt,
+    party: d.txHash,
+  })
+
 /* ---------- transfers ---------- */
 
 const TRANSFER_STATUS: Record<TransferStatus, TxStatus> = {
@@ -82,13 +106,16 @@ const PILA_USER = 'a Pila user'
 
 const transferKind = (t: Transfer): TxKind => {
   if (t.direction === 'received') return 'rcv'
+  if (t.kind === 'onchain') return 'l1'
   if (t.kind === 'external') return 'inv'
   // Paying another Pila user's invoice settles internally but is still an invoice payment.
   return t.destination?.toLowerCase().startsWith('fib') ? 'inv' : 'user'
 }
 
 const transferParty = (t: Transfer, kind: TxKind): string =>
-  kind === 'inv' ? (t.destination ?? '') : (t.counterpartyEmail ?? PILA_USER)
+  kind === 'inv' || kind === 'l1'
+    ? (t.destination ?? '')
+    : (t.counterpartyEmail ?? PILA_USER)
 
 export const transferToTx = (t: Transfer, checkedAt: number): Transaction => {
   const kind = transferKind(t)
@@ -96,7 +123,7 @@ export const transferToTx = (t: Transfer, checkedAt: number): Transaction => {
   const fee = toNumber(t.status === 'succeeded' ? t.fee : t.feeReserve) ?? 0
   return build({
     id: activityId('trf', t.id),
-    ref: t.paymentHash ?? t.id,
+    ref: t.txHash ?? t.paymentHash ?? t.id,
     kind,
     asset: fromApiAsset(t.asset),
     amount: toNumber(t.amount),
@@ -172,6 +199,7 @@ type Sourced<T> = { readonly data: readonly T[]; readonly checkedAt: number }
 /** All activity, newest first. */
 export const mergeActivity = (
   deposits: Sourced<Deposit>,
+  l1Deposits: Sourced<L1Deposit>,
   transfers: Sourced<Transfer>,
   offramps: Sourced<Offramp>,
 ): Transaction[] => {
@@ -183,6 +211,7 @@ export const mergeActivity = (
     depositHashes.has(t.paymentHash)
   return [
     ...deposits.data.map((d) => depositToTx(d, deposits.checkedAt)),
+    ...l1Deposits.data.map((d) => l1DepositToTx(d, l1Deposits.checkedAt)),
     ...transfers.data
       .filter((t) => !ownInvoicePayment(t))
       .map((t) => transferToTx(t, transfers.checkedAt)),
@@ -198,6 +227,8 @@ export const withExpiry = (tx: Transaction, now: number): Transaction =>
 
 export const isLiveDeposit = (d: Deposit): boolean =>
   d.status === 'open' && Date.parse(d.expiresAt) > Date.now()
+
+export const isLiveL1Deposit = (d: L1Deposit): boolean => d.status === 'pending'
 
 export const isLiveTransfer = (t: Transfer): boolean => t.status === 'pending'
 

@@ -5,6 +5,7 @@ import {
   DepositInvoiceView,
   DepositMainView,
 } from '#/components/sheet/views/deposit'
+import { DepositL1View } from '#/components/sheet/views/deposit-l1'
 import { DepositNearbyView } from '#/components/sheet/views/deposit-nearby'
 import { ProgressView } from '#/components/sheet/views/progress'
 import { SettingsView } from '#/components/sheet/views/settings'
@@ -65,7 +66,7 @@ export const useSheetScreen = (): SheetScreen => {
         body: <WithdrawNearbyConnectView />,
       }
     case 'w-l1':
-      return { title: 'Send to public address', body: <WithdrawAddressView /> }
+      return { title: 'Send to a Nervos address', body: <WithdrawAddressView /> }
     case 'w-bank':
       return { title: 'Withdraw to bank', body: <WithdrawBankView /> }
     case 'w-bank-add':
@@ -96,6 +97,8 @@ export const useSheetScreen = (): SheetScreen => {
       return { title: 'Deposit', body: <DepositMainView /> }
     case 'd-inv':
       return { title: 'Fiber invoice', body: <DepositInvoiceView /> }
+    case 'd-l1':
+      return { title: 'Your Nervos address', body: <DepositL1View /> }
     case 'd-nearby':
       return { title: 'Receive nearby', body: <DepositNearbyView /> }
   }

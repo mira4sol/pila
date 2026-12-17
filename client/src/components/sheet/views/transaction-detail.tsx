@@ -12,6 +12,7 @@ import type { SummaryRow } from '#/components/ui/summary-list'
 import { Note } from '#/components/ui/typography'
 import { useUsdValue } from '#/hooks/use-rates'
 import { cn } from '#/lib/cn'
+import { CKB_EXPLORER_TX_URL } from '#/lib/constants'
 import {
   countdown,
   formatDateTime,
@@ -46,6 +47,26 @@ const referenceRow = (tx: Transaction): SummaryRow => [
     <CopyIconButton value={tx.ref} />
   </span>,
 ]
+
+const isChainTx = (tx: Transaction): boolean =>
+  (tx.kind === 'l1' || tx.kind === 'dl1') && tx.ref.startsWith('0x')
+
+/** Link to the CKB testnet explorer for an on-chain deposit or send. */
+const explorerRow = (tx: Transaction): SummaryRow | null =>
+  isChainTx(tx)
+    ? [
+        'Explorer',
+        <a
+          key="explorer"
+          href={`${CKB_EXPLORER_TX_URL}${tx.ref}`}
+          target="_blank"
+          rel="noreferrer"
+          className="inline-flex items-center gap-1 font-semibold text-ac"
+        >
+          View on Nervos Explorer
+        </a>,
+      ]
+    : null
 
 const DetailHeader = ({ tx }: { readonly tx: Transaction }) => {
   const usdValue = useUsdValue()
@@ -94,11 +115,7 @@ const OpenInvoiceDetail = ({ tx }: { readonly tx: Transaction }) => (
         <Icon name="link" />
         Share link
       </Button>
-      <Button
-        variant="secondary"
-        wide
-        onClick={() => openDepositNearby(tx.id)}
-      >
+      <Button variant="secondary" wide onClick={() => openDepositNearby(tx.id)}>
         <Icon name="nearby" />
         Receive nearby
       </Button>
@@ -138,7 +155,9 @@ const ExpiredInvoiceDetail = ({ tx }: { readonly tx: Transaction }) => (
 const counterparty = (tx: Transaction): string =>
   tx.kind === 'dep'
     ? 'Fiber invoice'
-    : txParty(tx).replace(/^(From|To|Invoice) /, '')
+    : tx.kind === 'dl1'
+      ? 'Nervos address'
+      : txParty(tx).replace(/^(From|To|Invoice) /, '')
 
 const TransactionInfo = ({ tx }: { readonly tx: Transaction }) => {
   const { payout } = tx
@@ -174,6 +193,7 @@ const TransactionInfo = ({ tx }: { readonly tx: Transaction }) => {
               ]
             : null,
           referenceRow(tx),
+          explorerRow(tx),
         ]}
       />
     </>
