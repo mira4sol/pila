@@ -61,6 +61,18 @@ export const countdown = (until: number, now: number): string => {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
 }
 
+/** h:mm:ss (when >= 1h) or mm:ss countdown for invoice expiry. */
+export const expiryCountdown = (until: number, now: number): string => {
+  const total = Math.max(0, Math.ceil((until - now) / 1000))
+  const hours = Math.floor(total / 3600)
+  const mins = Math.floor((total % 3600) / 60)
+  const secs = total % 60
+  if (hours > 0) {
+    return `${hours}:${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`
+  }
+  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`
+}
+
 export const greeting = (): string => {
   const h = new Date().getHours()
   if (h < 12) return 'Good morning'

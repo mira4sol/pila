@@ -12,6 +12,7 @@ import {
 } from '#/lib/auth'
 import { countdown } from '#/lib/format'
 import { ApiError, errorMessage } from '#/lib/http-client'
+import { parsePaymentRedirect } from '#/lib/payment-link'
 import { completeSignIn, notify } from '#/stores/actions'
 import { useNavigate } from '@tanstack/react-router'
 import type { FormEvent } from 'react'
@@ -24,6 +25,7 @@ const SUCCESS_PAUSE_MS = 600
 
 type OtpStepProps = {
   readonly email: string
+  readonly redirectTo?: string
   readonly onChangeEmail: () => void
 }
 
@@ -104,7 +106,7 @@ const ResendRow = ({ email, onResent }: ResendRowProps) => {
 }
 
 /** Step 2: the emailed code. The last digit submits on its own. */
-export const OtpStep = ({ email, onChangeEmail }: OtpStepProps) => {
+export const OtpStep = ({ email, redirectTo, onChangeEmail }: OtpStepProps) => {
   const navigate = useNavigate()
   const [code, setCode] = useState('')
   const [status, setStatus] = useState<Status>('idle')
@@ -121,6 +123,15 @@ export const OtpStep = ({ email, onChangeEmail }: OtpStepProps) => {
       setStatus('success')
       setTimeout(() => {
         completeSignIn(session)
+        const target = parsePaymentRedirect(redirectTo)
+        if (target) {
+          void navigate({
+            to: '/payment/$shortId',
+            params: { shortId: target.shortId },
+            replace: true,
+          })
+          return
+        }
         void navigate({ to: '/', replace: true })
       }, SUCCESS_PAUSE_MS)
     } catch (error) {

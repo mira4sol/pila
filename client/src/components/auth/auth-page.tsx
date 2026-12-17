@@ -8,8 +8,13 @@ import { Icon } from '#/components/ui/icon'
 type Step =
   { readonly name: 'email' } | { readonly name: 'code'; readonly email: string }
 
+type AuthPageProps = {
+  /** Safe internal path to return to after signing in (e.g. a payment link). */
+  readonly redirectTo?: string
+}
+
 /** Passwordless sign-in: email, then the emailed code, then the wallet. */
-export const AuthPage = () => {
+export const AuthPage = ({ redirectTo }: AuthPageProps) => {
   const [step, setStep] = useState<Step>({ name: 'email' })
   // Kept across steps so "Use a different email" starts from what was typed.
   const [lastEmail, setLastEmail] = useState('')
@@ -48,6 +53,7 @@ export const AuthPage = () => {
               ) : (
                 <OtpStep
                   email={step.email}
+                  redirectTo={redirectTo}
                   onChangeEmail={() => setStep({ name: 'email' })}
                 />
               )}

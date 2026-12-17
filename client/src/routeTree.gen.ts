@@ -13,6 +13,7 @@ import { Route as AppRouteImport } from './routes/_app'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as AppIndexRouteImport } from './routes/_app/index'
 import { Route as AppTransactionsRouteImport } from './routes/_app/transactions'
+import { Route as PaymentShortIdRouteImport } from './routes/payment.$shortId'
 
 const AppRoute = AppRouteImport.update({
   id: '/_app',
@@ -33,15 +34,22 @@ const AppTransactionsRoute = AppTransactionsRouteImport.update({
   path: '/transactions',
   getParentRoute: () => AppRoute,
 } as any)
+const PaymentShortIdRoute = PaymentShortIdRouteImport.update({
+  id: '/payment/$shortId',
+  path: '/payment/$shortId',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof AppIndexRoute
   '/login': typeof LoginRoute
   '/transactions': typeof AppTransactionsRoute
+  '/payment/$shortId': typeof PaymentShortIdRoute
 }
 export interface FileRoutesByTo {
   '/login': typeof LoginRoute
   '/transactions': typeof AppTransactionsRoute
+  '/payment/$shortId': typeof PaymentShortIdRoute
   '/': typeof AppIndexRoute
 }
 export interface FileRoutesById {
@@ -49,19 +57,27 @@ export interface FileRoutesById {
   '/_app': typeof AppRouteWithChildren
   '/login': typeof LoginRoute
   '/_app/transactions': typeof AppTransactionsRoute
+  '/payment/$shortId': typeof PaymentShortIdRoute
   '/_app/': typeof AppIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/login' | '/transactions'
+  fullPaths: '/' | '/login' | '/transactions' | '/payment/$shortId'
   fileRoutesByTo: FileRoutesByTo
-  to: '/login' | '/transactions' | '/'
-  id: '__root__' | '/_app' | '/login' | '/_app/transactions' | '/_app/'
+  to: '/login' | '/transactions' | '/payment/$shortId' | '/'
+  id:
+    | '__root__'
+    | '/_app'
+    | '/login'
+    | '/_app/transactions'
+    | '/payment/$shortId'
+    | '/_app/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   AppRoute: typeof AppRouteWithChildren
   LoginRoute: typeof LoginRoute
+  PaymentShortIdRoute: typeof PaymentShortIdRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -94,6 +110,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppTransactionsRouteImport
       parentRoute: typeof AppRoute
     }
+    '/payment/$shortId': {
+      id: '/payment/$shortId'
+      path: '/payment/$shortId'
+      fullPath: '/payment/$shortId'
+      preLoaderRoute: typeof PaymentShortIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -112,6 +135,7 @@ const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)
 const rootRouteChildren: RootRouteChildren = {
   AppRoute: AppRouteWithChildren,
   LoginRoute: LoginRoute,
+  PaymentShortIdRoute: PaymentShortIdRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

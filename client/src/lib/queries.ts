@@ -11,7 +11,9 @@ import {
   listOfframps,
   quoteOfframp,
 } from '#/lib/http_requests/offramps.request'
+import { getPaymentLink } from '#/lib/http_requests/payment-links.request'
 import { getRates } from '#/lib/http_requests/prices.request'
+import { ApiError } from '#/lib/http-client'
 import { listRecipients } from '#/lib/http_requests/recipients.request'
 import {
   getTransfer,
@@ -162,4 +164,20 @@ export const offrampQuoteQuery = (input: OfframpInput) =>
     queryKey: ['offramp-quote', input],
     queryFn: ({ signal }) => quoteOfframp(input, signal),
     staleTime: 20_000,
+  })
+
+/* ---------- public payment link ---------- */
+
+export const paymentLinkQuery = (shortId: string) =>
+  queryOptions({
+    queryKey: ['payment-link', shortId] as const,
+    queryFn: () => getPaymentLink(shortId),
+    staleTime: 0,
+    retry: (failureCount, error) =>
+      !(error instanceof ApiError && error.status === 404) && failureCount < 2,
+    refetchInterval: (query) => {
+      const link = query.state.data
+      if (!link || link.status !== 'open') return false
+      return Date.parse(link.expiresAt) > Date.now() ? DETAIL_POLL_MS : false
+    },
   })
