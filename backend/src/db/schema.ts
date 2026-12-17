@@ -420,6 +420,67 @@ export const offramps = pgTable(
   ],
 );
 
+export interface EcPublicKeyJwk {
+  kty: 'EC';
+  crv: 'P-256';
+  x: string;
+  y: string;
+}
+
+/**
+ * Per-device ECDSA P-256 public keys enrolled by signed-in clients while online.
+ * Used to verify offline-signed Nearby Pay authorizations relayed by an online receiver.
+ */
+export const userDeviceKeys = pgTable(
+  'user_device_keys',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id),
+    publicKeyJwk: jsonb('public_key_jwk').$type<EcPublicKeyJwk>().notNull(),
+    /** SHA-256 hex of canonical P-256 coordinates (x:y), unique per user for idempotent re-enrollment. */
+    fingerprint: text('fingerprint').notNull(),
+    label: text('label').notNull(),
+    lastUsedAt: timestamp('last_used_at', { withTimezone: true }),
+    revokedAt: timestamp('revoked_at', { withTimezone: true }),
+    ...timestamps,
+  },
+  (t) => [
+    uniqueIndex('user_device_keys_user_fingerprint_key').on(t.userId, t.fingerprint),
+    index('user_device_keys_user_idx').on(t.userId),
+  ],
+);
+
+/**
+ * Single-use offline payment authorizations settled via Nearby Pay (Bluetooth / NFC).
+ * The unique nonce guards against replay even across retries or race conditions.
+ */
+export const nearbyAuthorizations = pgTable(
+  'nearby_authorizations',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    nonce: text('nonce').notNull(),
+    senderUserId: uuid('sender_user_id')
+      .notNull()
+      .references(() => users.id),
+    deviceKeyId: uuid('device_key_id')
+      .notNull()
+      .references(() => userDeviceKeys.id),
+    invoiceId: uuid('invoice_id')
+      .notNull()
+      .references(() => invoices.id),
+    transferId: uuid('transfer_id').references(() => transfers.id),
+    issuedAt: timestamp('issued_at', { withTimezone: true }).notNull(),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    unique('nearby_authorizations_nonce_key').on(t.nonce),
+    index('nearby_authorizations_sender_idx').on(t.senderUserId, t.createdAt),
+  ],
+);
+
 export type User = typeof users.$inferSelect;
 export type Account = typeof accounts.$inferSelect;
 export type LedgerTransaction = typeof ledgerTransactions.$inferSelect;
@@ -434,6 +495,10 @@ export type PayoutRailType = (typeof payoutRail.enumValues)[number];
 export type Offramp = typeof offramps.$inferSelect;
 export type NewOfframp = typeof offramps.$inferInsert;
 export type AnchorCounterpartyRow = typeof anchorCounterparties.$inferSelect;
+export type UserDeviceKey = typeof userDeviceKeys.$inferSelect;
+export type NewUserDeviceKey = typeof userDeviceKeys.$inferInsert;
+export type NearbyAuthorization = typeof nearbyAuthorizations.$inferSelect;
+export type NewNearbyAuthorization = typeof nearbyAuthorizations.$inferInsert;
 export type AccountType = (typeof accountType.enumValues)[number];
 export type LedgerTxType = (typeof ledgerTxType.enumValues)[number];
 export type EntryDirection = (typeof entryDirection.enumValues)[number];

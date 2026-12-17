@@ -6,6 +6,8 @@ export type SheetView =
   | 'w-pick'
   | 'w-user'
   | 'w-inv'
+  | 'w-nearby'
+  | 'w-nearby-connect'
   | 'w-l1'
   | 'w-bank'
   | 'w-bank-add'
@@ -17,6 +19,7 @@ export type SheetView =
   | 'settings'
   | 'd-main'
   | 'd-inv'
+  | 'd-nearby'
 
 type SheetState = {
   readonly open: boolean

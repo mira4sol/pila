@@ -3,6 +3,11 @@ import { fromApiAsset, toNumber } from '#/lib/api-assets'
 import { assetAmount } from '#/lib/assets'
 import { ApiError } from '#/lib/http-client'
 import { previewInvoice } from '#/lib/http_requests/transfers.request'
+import type {
+  NearbyPaymentRequest,
+  NearbyTransportMethod,
+} from '#/lib/nearby/protocol'
+import { clearActivePayerSession } from '#/lib/nearby/transport'
 import { readBalances } from '#/lib/wallet-data'
 import { bankWithdrawFee, looksLikeInvoice } from '#/lib/withdraw'
 import type { WithdrawDestination } from '#/lib/withdraw'
@@ -44,6 +49,14 @@ export type WithdrawFlow = {
   readonly errors: Partial<Record<DestinationField, string>>
   /** The withdrawal request is on its way to the server. */
   readonly submitting: boolean
+  /** Selected Nearby Pay transport (Bluetooth or NFC). */
+  readonly nearbyMethod: NearbyTransportMethod | null
+  /** Payment request received over Bluetooth or NFC. */
+  readonly nearbyRequest: NearbyPaymentRequest | null
+  /** Human-readable name of the connected nearby receiver device. */
+  readonly nearbyDeviceName: string
+  /** Live status label while signing/transmitting/settling a nearby payment. */
+  readonly nearbyStage: string
 }
 
 export type DepositMethod = 'inv' | 'l1'
@@ -56,6 +69,7 @@ export type DepositFlow = {
   /** Why the last attempt to create the invoice failed, or ''. */
   readonly createError: string
   readonly invoice: string
+  readonly paymentHash: string
   readonly sessionId: string
   readonly expiresAt: number
   /** The open invoice transaction recorded for this deposit, if any. */
@@ -77,6 +91,10 @@ const newWithdraw = (): WithdrawFlow => ({
   fixed: false,
   errors: {},
   submitting: false,
+  nearbyMethod: null,
+  nearbyRequest: null,
+  nearbyDeviceName: '',
+  nearbyStage: '',
 })
 
 const newDeposit = (asset: AssetSymbol = 'sUSD'): DepositFlow => ({
@@ -86,6 +104,7 @@ const newDeposit = (asset: AssetSymbol = 'sUSD'): DepositFlow => ({
   busy: false,
   createError: '',
   invoice: '',
+  paymentHash: '',
   sessionId: '',
   expiresAt: 0,
   txId: null,
@@ -172,6 +191,7 @@ export const useFlowStore = create<FlowState>()((set, get) => ({
   resetWithdraw: () => {
     clearTimeout(parseTimer)
     parseRequest?.abort()
+    clearActivePayerSession()
     set({ withdraw: newWithdraw() })
   },
   patchWithdraw: (patch) =>

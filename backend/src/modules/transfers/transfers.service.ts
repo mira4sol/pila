@@ -96,7 +96,7 @@ export const createInternalTransfer = async (
 };
 
 /** Ledger side of every internal transfer: debit the sender, credit the recipient, nothing leaves the node. */
-const postInternalMove = async (
+export const postInternalMove = async (
   tx: Tx,
   transfer: Transfer,
   metadata: Record<string, string> = {},
@@ -159,7 +159,7 @@ const parseCheckedInvoice = async (
   return { ...invoice, amount: invoice.amount };
 };
 
-const cancelOnNode = async (paymentHash: string): Promise<void> => {
+export const cancelOnNode = async (paymentHash: string): Promise<void> => {
   let status: Awaited<ReturnType<typeof cancelInvoice>>;
   try {
     status = await cancelInvoice(paymentHash);

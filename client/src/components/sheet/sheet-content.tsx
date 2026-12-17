@@ -5,6 +5,7 @@ import {
   DepositInvoiceView,
   DepositMainView,
 } from '#/components/sheet/views/deposit'
+import { DepositNearbyView } from '#/components/sheet/views/deposit-nearby'
 import { ProgressView } from '#/components/sheet/views/progress'
 import { SettingsView } from '#/components/sheet/views/settings'
 import {
@@ -18,6 +19,10 @@ import {
   WithdrawInvoiceView,
   WithdrawUserView,
 } from '#/components/sheet/views/withdraw-destination'
+import {
+  WithdrawNearbyConnectView,
+  WithdrawNearbyPickView,
+} from '#/components/sheet/views/withdraw-nearby'
 import { WithdrawPickView } from '#/components/sheet/views/withdraw-pick'
 import { WithdrawReviewView } from '#/components/sheet/views/withdraw-review'
 import { useTransaction } from '#/hooks/use-activity'
@@ -40,6 +45,7 @@ export const useSheetScreen = (): SheetScreen => {
   const txId = useUiStore((s) => s.sheet.txId)
   const tx = useTransaction(txId)
   const country = useFlowStore((s) => s.withdraw.country)
+  const nearbyMethod = useFlowStore((s) => s.withdraw.nearbyMethod)
 
   switch (view) {
     case null:
@@ -50,6 +56,14 @@ export const useSheetScreen = (): SheetScreen => {
       return { title: 'Send to Pila user', body: <WithdrawUserView /> }
     case 'w-inv':
       return { title: 'Pay a Fiber invoice', body: <WithdrawInvoiceView /> }
+    case 'w-nearby':
+      return { title: 'Pay nearby', body: <WithdrawNearbyPickView /> }
+    case 'w-nearby-connect':
+      return {
+        title:
+          nearbyMethod === 'nfc' ? 'Pay via NFC' : 'Pay via Bluetooth',
+        body: <WithdrawNearbyConnectView />,
+      }
     case 'w-l1':
       return { title: 'Send to public address', body: <WithdrawAddressView /> }
     case 'w-bank':
@@ -82,5 +96,7 @@ export const useSheetScreen = (): SheetScreen => {
       return { title: 'Deposit', body: <DepositMainView /> }
     case 'd-inv':
       return { title: 'Fiber invoice', body: <DepositInvoiceView /> }
+    case 'd-nearby':
+      return { title: 'Receive nearby', body: <DepositNearbyView /> }
   }
 }

@@ -9,6 +9,7 @@ import { banksRouter } from './modules/banks/banks.routes.js';
 import { depositsRouter } from './modules/deposits/deposits.routes.js';
 import { dojahWebhookRouter } from './modules/kyc/kyc-webhook.routes.js';
 import { kycRouter } from './modules/kyc/kyc.routes.js';
+import { nearbyRouter } from './modules/nearby/nearby.routes.js';
 import { anchorWebhookRouter } from './modules/offramps/anchor-webhook.routes.js';
 import { offrampsRouter } from './modules/offramps/offramps.routes.js';
 import { ratesRouter } from './modules/prices/prices.routes.js';
@@ -48,6 +49,7 @@ export const createApp = (): Express => {
   app.use('/v1/deposits', depositsRouter);
   app.use('/v1/payment-links', paymentLinksRouter);
   app.use('/v1/transfers', transfersRouter);
+  app.use('/v1/nearby', nearbyRouter);
   app.use('/v1/recipients', recipientsRouter);
   app.use('/v1/banks', banksRouter);
   app.use('/v1/offramps', offrampsRouter);

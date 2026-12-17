@@ -6,6 +6,7 @@ import { QrScanner } from '#/components/overlays/qr-scanner'
 import { Sheet } from '#/components/sheet/sheet'
 import { useActivityWatcher } from '#/hooks/use-activity-watcher'
 import { useEscapeToClose, useLiveTicker } from '#/hooks/use-app-effects'
+import { useDeviceKeyEnrollment } from '#/hooks/use-device-key'
 import { useUiStore } from '#/stores/ui-store'
 
 /** Sidebar + page layout with every app-wide overlay. */
@@ -13,6 +14,7 @@ export const AppShell = ({ children }: { readonly children: ReactNode }) => {
   useLiveTicker()
   useEscapeToClose()
   useActivityWatcher()
+  useDeviceKeyEnrollment()
   const scannerOpen = useUiStore((s) => s.scannerOpen)
 
   return (

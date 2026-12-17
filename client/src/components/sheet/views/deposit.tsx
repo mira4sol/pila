@@ -22,6 +22,7 @@ import {
 import {
   copyDepositInvoice,
   createDepositInvoice,
+  openDepositNearby,
   sharePaymentLink,
 } from '#/stores/actions'
 import { useNow } from '#/stores/clock-store'
@@ -184,16 +185,16 @@ export const DepositInvoiceView = () => {
         Scan with any Fiber wallet to pay
       </p>
       <CodeBox value={deposit.invoice} onCopy={copyDepositInvoice} />
-      <Button
-        variant="secondary"
-        wide
-        className="mt-2.5"
-        data-share
-        onClick={() => sharePaymentLink()}
-      >
-        <Icon name="link" />
-        Share as link
-      </Button>
+      <div className="mt-2.5 grid grid-cols-2 gap-2">
+        <Button variant="secondary" wide data-share onClick={() => sharePaymentLink()}>
+          <Icon name="link" />
+          Share link
+        </Button>
+        <Button variant="secondary" wide onClick={openDepositNearby}>
+          <Icon name="nearby" />
+          Receive nearby
+        </Button>
+      </div>
       <WaitingCard
         title="Waiting for payment"
         detail={

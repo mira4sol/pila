@@ -103,6 +103,20 @@ const ICON_PATHS: Record<IconName, ReactNode> = {
     </>
   ),
   arrow: <path d="M5 12h14M13 6l6 6-6 6" />,
+  nearby: (
+    <>
+      <circle cx="12" cy="12" r="2.2" />
+      <path d="M8.5 8.5a5 5 0 0 0 0 7M15.5 8.5a5 5 0 0 1 0 7" />
+      <path d="M5.5 5.5a9.2 9.2 0 0 0 0 13M18.5 5.5a9.2 9.2 0 0 1 0 13" />
+    </>
+  ),
+  bluetooth: <path d="m7 7 10 10-5 5V2l5 5L7 17" />,
+  nfc: (
+    <>
+      <rect x="3.5" y="4.5" width="17" height="15" rx="3" />
+      <path d="M9 9.5a3.5 3.5 0 0 1 0 5M12 8a6 6 0 0 1 0 8M15 6.5a8.5 8.5 0 0 1 0 11" />
+    </>
+  ),
 }
 
 type IconProps = {

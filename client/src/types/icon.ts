@@ -28,3 +28,6 @@ export type IconName =
   | 'search'
   | 'wallet'
   | 'arrow'
+  | 'nearby'
+  | 'bluetooth'
+  | 'nfc'

@@ -417,3 +417,37 @@ export type PaymentLink = {
   readonly expiresAt: IsoDate
   readonly paidAt: IsoDate | null
 }
+
+/* ---------- nearby (Bluetooth / NFC offline-capable payments) ---------- */
+
+export type EcPublicKeyJwk = {
+  readonly kty: 'EC'
+  readonly crv: 'P-256'
+  readonly x: string
+  readonly y: string
+}
+
+export type DeviceKey = {
+  readonly id: string
+  readonly label: string
+  readonly fingerprint: string
+  readonly lastUsedAt: IsoDate | null
+  readonly createdAt: IsoDate
+}
+
+export type NearbySettleReceipt = {
+  readonly v: 1
+  readonly t: 'rcpt'
+  readonly ok: true
+  readonly txId: string
+  readonly h: string
+  readonly a: ApiAssetSymbol
+  readonly m: DecimalString
+  readonly paidAt: number
+  readonly proof: string
+}
+
+export type NearbySettleResponse = {
+  readonly transfer: Transfer
+  readonly receipt: NearbySettleReceipt
+}

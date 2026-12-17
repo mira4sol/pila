@@ -1,6 +1,6 @@
 import { activityId, offrampToTx, transferToTx } from '#/lib/activity'
-import { toApiAmount, toApiAsset } from '#/lib/api-assets'
-import { ASSETS } from '#/lib/assets'
+import { fromApiAsset, toApiAmount, toApiAsset } from '#/lib/api-assets'
+import { ASSETS, assetAmount } from '#/lib/assets'
 import { userFromEmail } from '#/lib/auth'
 import { copyText } from '#/lib/clipboard'
 import { DOJAH_KYC_URL } from '#/lib/env'
@@ -12,6 +12,7 @@ import {
 } from '#/lib/http-client'
 import { createDeposit } from '#/lib/http_requests/deposits.request'
 import { createKycSession } from '#/lib/http_requests/kyc.request'
+import { settleNearbyPayment } from '#/lib/http_requests/nearby.request'
 import { createOfframp } from '#/lib/http_requests/offramps.request'
 import {
   createRecipient,
@@ -22,6 +23,21 @@ import {
   createTransfer,
 } from '#/lib/http_requests/transfers.request'
 import { navigateTo } from '#/lib/navigation'
+import {
+  clearDeviceKey,
+  ensureDeviceKey,
+  signNearbyAuthorization,
+} from '#/lib/nearby/device-key'
+import type {
+  NearbyPaymentAuth,
+  NearbyPaymentReceipt,
+  NearbyPaymentRequest,
+  NearbyTransportMethod,
+} from '#/lib/nearby/protocol'
+import {
+  clearActivePayerSession,
+  getActivePayerSession,
+} from '#/lib/nearby/transport'
 import {
   depositQuery,
   depositsQuery,
@@ -93,6 +109,10 @@ const notifyError = (error: unknown): void => {
     })
     return
   }
+  if (error instanceof Error && !(error instanceof ApiError)) {
+    notify(error.message)
+    return
+  }
   notify(errorMessage(error))
 }
 
@@ -145,13 +165,70 @@ export const viewTransaction = (id: string): void => {
 const DESTINATION_VIEWS: Record<WithdrawDestination, SheetView> = {
   user: 'w-user',
   inv: 'w-inv',
+  nearby: 'w-nearby',
   l1: 'w-l1',
   bank: 'w-bank',
 }
 
 export const chooseDestination = (dest: WithdrawDestination): void => {
-  flow().patchWithdraw({ dest, locked: false, fixed: false, errors: {} })
+  flow().patchWithdraw({
+    dest,
+    locked: false,
+    fixed: false,
+    errors: {},
+    nearbyMethod: null,
+    nearbyRequest: null,
+    nearbyDeviceName: '',
+    nearbyStage: '',
+  })
   ui().goTo(DESTINATION_VIEWS[dest])
+}
+
+export const chooseNearbyMethod = (method: NearbyTransportMethod): void => {
+  clearActivePayerSession()
+  flow().patchWithdraw({
+    dest: 'nearby',
+    nearbyMethod: method,
+    nearbyRequest: null,
+    nearbyDeviceName: '',
+    nearbyStage: '',
+  })
+  ui().goTo('w-nearby-connect')
+}
+
+export const receiveNearbyRequest = (
+  request: NearbyPaymentRequest,
+  deviceName: string,
+): string | null => {
+  if (request.e <= Math.floor(Date.now() / 1000)) {
+    return 'This nearby invoice has expired. Ask the receiver to create a new one.'
+  }
+  const myEmail = account().profile?.email.toLowerCase()
+  if (myEmail && request.r.toLowerCase() === myEmail) {
+    return 'This is your own invoice. Ask someone else to pay it.'
+  }
+  const asset = fromApiAsset(request.a)
+  const amountNum = parseFloat(request.m)
+  if (!(amountNum > 0)) {
+    return 'This nearby invoice does not contain a valid amount.'
+  }
+  const balance = readBalances()?.[asset]
+  if (balance !== undefined && amountNum > balance + 1e-12) {
+    return `This invoice asks for ${assetAmount(amountNum, asset)}, but you have ${assetAmount(balance, asset)}.`
+  }
+
+  flow().patchWithdraw({
+    dest: 'nearby',
+    asset,
+    amount: request.m,
+    locked: true,
+    fixed: true,
+    nearbyRequest: request,
+    nearbyDeviceName: deviceName,
+    nearbyStage: '',
+  })
+  ui().goTo('w-review')
+  return null
 }
 
 export const isDestinationReady = (
@@ -163,6 +240,8 @@ export const isDestinationReady = (
       return isValidEmail(w.email)
     case 'inv':
       return isInvoiceReady(w)
+    case 'nearby':
+      return Boolean(w.nearbyRequest)
     case 'l1':
       return isValidAddress(w.address)
     case 'bank':
@@ -359,6 +438,86 @@ const submitWithdraw = async (
       activity().upsertOfframp(offramp, now)
       return offrampToTx(offramp, now)
     }
+    case 'nearby': {
+      const request = w.nearbyRequest
+      const payerSession = getActivePayerSession()
+      const userId = account().profile?.id
+      if (!request || !userId) return null
+
+      // Online payer on a passive NFC tag can settle directly without a second tag write.
+      if (payerSession?.mode === 'web-nfc' && navigator.onLine) {
+        flow().patchWithdraw({ nearbyStage: 'Paying invoice directly…' })
+        const body = { asset: request.a, to: request.i }
+        const transfer = await createTransfer(
+          body,
+          idempotencyKey(WITHDRAW_SCOPE, body),
+        )
+        const now = Date.now()
+        queryClient.setQueryData(transferQuery(transfer.id).queryKey, transfer)
+        activity().upsertTransfer(transfer, now)
+        clearActivePayerSession()
+        return transferToTx(transfer, now)
+      }
+
+      if (!payerSession) {
+        throw new Error(
+          'Nearby connection was closed. Go back and connect again.',
+        )
+      }
+
+      flow().patchWithdraw({ nearbyStage: 'Signing on this device…' })
+      const auth = await signNearbyAuthorization(userId, request)
+
+      flow().patchWithdraw({
+        nearbyStage:
+          payerSession.mode === 'web-nfc'
+            ? 'Tap the NFC tag again to send payment…'
+            : payerSession.mode === 'native-nfc'
+              ? 'Hold phones together to complete…'
+              : 'Sending authorization & waiting for confirmation…',
+      })
+      const receipt = await payerSession.sendAuth(auth)
+
+      // Offline Web NFC tag relay: written to tag, receiver taps next to settle.
+      if (receipt === null) {
+        clearActivePayerSession()
+        wallet().applyOfflineDebit(request.a, parseFloat(request.m))
+        notify(
+          'Payment signed and written to the NFC tag. Ask the receiver to tap the tag now.',
+        )
+        ui().closeSheet()
+        return null
+      }
+
+      if (!receipt.ok) {
+        throw new Error(receipt.msg || 'Receiver could not settle this payment.')
+      }
+
+      const now = Date.now()
+      const paidIso = new Date(receipt.paidAt * 1000).toISOString()
+      const settledTransfer = {
+        id: receipt.txId,
+        kind: 'internal' as const,
+        direction: 'sent' as const,
+        status: 'succeeded' as const,
+        asset: receipt.a,
+        amount: receipt.m,
+        fee: '0',
+        feeReserve: '0',
+        senderUserId: userId,
+        recipientUserId: null,
+        destination: request.i,
+        counterpartyEmail: request.r,
+        paymentHash: receipt.h,
+        failureReason: null,
+        createdAt: paidIso,
+        updatedAt: paidIso,
+      }
+      activity().upsertTransfer(settledTransfer, now)
+      wallet().applyOfflineDebit(receipt.a, parseFloat(receipt.m))
+      clearActivePayerSession()
+      return transferToTx(settledTransfer, now)
+    }
     case 'l1':
     case null:
       return null
@@ -376,19 +535,19 @@ export const confirmWithdraw = async (): Promise<void> => {
   if (balance !== undefined && amount + fee > balance + 1e-12) return
   if (w.dest === 'bank' && !recipient) return
 
-  flow().patchWithdraw({ submitting: true })
+  flow().patchWithdraw({ submitting: true, nearbyStage: '' })
   try {
     const tx = await submitWithdraw(w, recipient)
     settleIdempotencyKey(WITHDRAW_SCOPE)
     if (!tx) return
-    void refreshMoney()
+    if (navigator.onLine) void refreshMoney()
     ui().setSheetTx(tx.id)
     ui().replaceView('progress', { clearStack: true })
   } catch (error) {
     settleIdempotencyKey(WITHDRAW_SCOPE, error)
     notifyError(error)
   } finally {
-    flow().patchWithdraw({ submitting: false })
+    flow().patchWithdraw({ submitting: false, nearbyStage: '' })
   }
 }
 
@@ -431,6 +590,7 @@ export const createDepositInvoice = async (): Promise<void> => {
     if (!sheet.open || sheet.view !== 'd-main') return
     flow().patchDeposit({
       invoice: deposit.invoice,
+      paymentHash: deposit.paymentHash,
       sessionId: deposit.shortId ?? '',
       expiresAt: Date.parse(deposit.expiresAt),
       txId: activityId('dep', deposit.id),
@@ -447,6 +607,55 @@ export const createDepositInvoice = async (): Promise<void> => {
 
 export const copyDepositInvoice = (): void => {
   void copyWithToast(flow().deposit.invoice)
+}
+
+export const openDepositNearby = (): void => {
+  if (!flow().deposit.invoice || !flow().deposit.paymentHash) {
+    notify('Create an invoice first before receiving nearby.')
+    return
+  }
+  ui().goTo('d-nearby')
+}
+
+/**
+ * Called by the online receiver when an offline (or online) payer sends a signed
+ * NearbyPaymentAuth over Bluetooth or NFC. Submits to POST /v1/nearby/settle and
+ * returns a NearbyPaymentReceipt to send back to the payer.
+ */
+export const settleIncomingNearbyAuth = async (
+  auth: NearbyPaymentAuth,
+): Promise<NearbyPaymentReceipt> => {
+  const scope = `nearby-settle:${auth.n}`
+  try {
+    const { transfer, receipt } = await settleNearbyPayment(
+      auth,
+      idempotencyKey(scope, auth),
+    )
+    settleIdempotencyKey(scope)
+    const now = Date.now()
+    queryClient.setQueryData(transferQuery(transfer.id).queryKey, transfer)
+    activity().upsertTransfer(transfer, now)
+    void refreshMoney()
+    const txId = activityId('trf', transfer.id)
+    flow().patchDeposit({ txId: null })
+    ui().setSheetTx(txId)
+    ui().replaceView('progress', { clearStack: true })
+    notify('Nearby payment received')
+    return receipt
+  } catch (error) {
+    settleIdempotencyKey(scope, error)
+    const code = error instanceof ApiError ? error.code : 'SETTLE_FAILED'
+    const msg = errorMessage(error)
+    notifyError(error)
+    return {
+      v: 1,
+      t: 'rcpt',
+      ok: false,
+      h: auth.h,
+      code,
+      msg,
+    }
+  }
 }
 
 /** Opens the payment-link dialog for an open invoice (or the deposit being made). */
@@ -546,6 +755,8 @@ const endSession = (): void => {
   activity().clearActivity()
   flow().resetWithdraw()
   flow().resetDeposit('sUSD')
+  clearActivePayerSession()
+  void clearDeviceKey(true)
   ui().setTxFilter('all')
   ui().setTxQuery('')
   session().signOut()
@@ -569,6 +780,7 @@ export const completeSignIn = (auth: AuthSession): void => {
   wallet().setOwner(auth.user.id)
   activity().setOwner(auth.user.id)
   queryClient.setQueryData(meQuery.queryKey, auth.user)
+  void ensureDeviceKey(auth.user.id).catch(() => undefined)
   const first = userFromEmail(auth.user.email).name.split(' ')[0]
   notify(
     auth.isNewUser ? `Welcome to Pila, ${first}` : `Welcome back, ${first}`,

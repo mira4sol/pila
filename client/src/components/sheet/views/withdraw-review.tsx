@@ -18,12 +18,14 @@ export const WithdrawReviewView = () => {
   const { recipients } = useRecipients()
   const usdValue = useUsdValue()
 
-  const { asset, dest, parsed } = withdraw
+  const { asset, dest, parsed, nearbyMethod, nearbyStage } = withdraw
   const amount = parseFloat(withdraw.amount)
   const bank = dest === 'bank'
+  const nearby = dest === 'nearby'
   const recipient = bank ? selectRecipient(withdraw, recipients) : undefined
   const quote = useWithdrawQuote(withdraw, recipient)
   const info = destinationInfo(withdraw, recipient)
+  const offline = typeof navigator !== 'undefined' && !navigator.onLine
 
   return (
     <>
@@ -33,17 +35,24 @@ export const WithdrawReviewView = () => {
           {assetAmount(amount, asset)}
         </div>
         <div className="text-mu">≈ {usd(usdValue(amount, asset))}</div>
-        {dest === 'inv' ? (
+        {dest === 'inv' || nearby ? (
           <LockedNote>
-            {withdraw.fixed
-              ? 'Amount and token set by the invoice'
-              : 'Token set by the invoice'}
+            {nearby
+              ? offline
+                ? 'Signed offline on this device · settled by receiver'
+                : 'Amount and token set by nearby invoice'
+              : withdraw.fixed
+                ? 'Amount and token set by the invoice'
+                : 'Token set by the invoice'}
           </LockedNote>
         ) : null}
       </div>
       <SummaryList
         rows={[
           ['To', bank ? info.label : `${info.label}: ${info.value}`],
+          nearby
+            ? ['Method', nearbyMethod === 'nfc' ? 'NFC tap' : 'Bluetooth LE']
+            : null,
           dest === 'inv' && parsed?.status === 'ok'
             ? ['For', parsed.meta.description || 'No description']
             : null,
@@ -62,9 +71,19 @@ export const WithdrawReviewView = () => {
         onClick={() => void confirmWithdraw()}
         disabled={Boolean(quote.error)}
         busy={withdraw.submitting}
-        busyLabel={bank ? 'Starting withdrawal…' : 'Sending…'}
+        busyLabel={
+          nearby
+            ? nearbyStage || 'Signing & sending…'
+            : bank
+              ? 'Starting withdrawal…'
+              : 'Sending…'
+        }
       >
-        {bank ? 'Confirm withdrawal' : 'Confirm and send'}
+        {bank
+          ? 'Confirm withdrawal'
+          : nearby
+            ? 'Confirm and pay'
+            : 'Confirm and send'}
       </SheetFooter>
     </>
   )

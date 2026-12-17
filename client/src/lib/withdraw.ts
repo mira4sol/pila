@@ -1,6 +1,10 @@
 import { ASSETS } from '#/lib/assets'
 import { PATTERNS } from '#/lib/constants'
 import { shorten } from '#/lib/format'
+import type {
+  NearbyPaymentRequest,
+  NearbyTransportMethod,
+} from '#/lib/nearby/protocol'
 import type { IconName } from '#/types/icon'
 import type { AssetSymbol, Recipient } from '#/types/wallet'
 
@@ -15,7 +19,7 @@ export const bankWithdrawFee = (amount: number, asset: AssetSymbol): number => {
   return Math.ceil(amount * BANK_WITHDRAW_FEE_RATE * m - 1e-9) / m
 }
 
-export type WithdrawDestination = 'user' | 'inv' | 'l1' | 'bank'
+export type WithdrawDestination = 'user' | 'inv' | 'nearby' | 'l1' | 'bank'
 
 export type WithdrawOption = {
   readonly id: WithdrawDestination
@@ -39,6 +43,13 @@ export const WITHDRAW_OPTIONS: readonly WithdrawOption[] = [
     title: 'Pay a Fiber invoice',
     description:
       'Paste a Fiber invoice and pay it over the network in seconds.',
+  },
+  {
+    id: 'nearby',
+    icon: 'nearby',
+    title: 'Pay nearby',
+    description:
+      'Pay someone next to you over Bluetooth or NFC. Works even when you are offline.',
   },
   {
     id: 'l1',
@@ -99,10 +110,19 @@ type DestinationFields = {
   readonly email: string
   readonly invoice: string
   readonly address: string
+  readonly nearbyMethod?: NearbyTransportMethod | null
+  readonly nearbyRequest?: NearbyPaymentRequest | null
 }
 
 export const destinationInfo = (
-  { dest, email, invoice, address }: DestinationFields,
+  {
+    dest,
+    email,
+    invoice,
+    address,
+    nearbyMethod,
+    nearbyRequest,
+  }: DestinationFields,
   recipient: Recipient | undefined,
 ): DestinationInfo => {
   if (dest === 'user')
@@ -112,6 +132,12 @@ export const destinationInfo = (
       icon: 'bolt',
       label: 'Fiber invoice',
       value: shorten(invoice.trim(), 12, 6),
+    }
+  if (dest === 'nearby')
+    return {
+      icon: nearbyMethod === 'nfc' ? 'nfc' : 'bluetooth',
+      label: nearbyMethod === 'nfc' ? 'Nearby (NFC)' : 'Nearby (Bluetooth)',
+      value: nearbyRequest?.r ?? '',
     }
   if (dest === 'l1')
     return {

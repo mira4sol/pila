@@ -1,0 +1,9 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Pila</string>
+    <string name="title_activity_main">Pila</string>
+    <string name="package_name">cash.pila.app</string>
+    <string name="custom_url_scheme">cash.pila.app</string>
+    <string name="pila_hce_description">Pila Nearby Pay</string>
+    <string name="pila_hce_group_description">Pila Nearby Invoice Exchange</string>
+</resources>

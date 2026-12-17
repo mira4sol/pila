@@ -1,7 +1,8 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
-import { balancesOf } from '#/lib/assets'
+import { ASSETS, balancesOf } from '#/lib/assets'
 import type { Balances } from '#/lib/assets'
+import { fromApiAsset, toNumber } from '#/lib/api-assets'
 import {
   isFiniteNumber,
   isNullableString,
@@ -15,7 +16,7 @@ import {
 } from '#/lib/persist-guards'
 import { toLiveRates } from '#/lib/rates'
 import type { LiveRates } from '#/lib/rates'
-import type { Rates, WalletTotal } from '#/types/api'
+import type { ApiAssetSymbol, Rates, WalletTotal } from '#/types/api'
 import type { DisplayCurrency } from '#/types/wallet'
 
 type PersistedWalletSlice = {
@@ -36,6 +37,7 @@ type WalletState = PersistedWalletSlice & {
   toggleCurrency: () => void
   setOwner: (ownerId: string) => void
   setWalletTotal: (total: WalletTotal, updatedAt?: number) => void
+  applyOfflineDebit: (asset: ApiAssetSymbol, amount: number) => void
   setRates: (rates: Rates, updatedAt?: number) => void
   clearWalletData: () => void
 }
@@ -107,6 +109,42 @@ export const useWalletStore = create<WalletState>()(
           walletTotal,
           walletUpdatedAt: updatedAt,
           balances: balancesOf(walletTotal),
+        }),
+      applyOfflineDebit: (apiAsset, debitAmount) =>
+        set((s) => {
+          if (!s.walletTotal || !(debitAmount > 0)) return s
+          const symbol = fromApiAsset(apiAsset)
+          const { decimals } = ASSETS[symbol]
+          const nextAssets = s.walletTotal.assets.map((entry) => {
+            if (entry.asset !== apiAsset) return entry
+            const current = toNumber(entry.amount) ?? 0
+            const nextVal = Math.max(0, current - debitAmount)
+            const nextAmount = Number(nextVal.toFixed(decimals)).toString()
+            const priceUsd = toNumber(entry.priceUsd)
+            const priceNgn = toNumber(entry.priceNgn)
+            return {
+              ...entry,
+              amount: nextAmount,
+              valueUsd:
+                priceUsd !== null ? (nextVal * priceUsd).toFixed(2) : entry.valueUsd,
+              valueNgn:
+                priceNgn !== null ? (nextVal * priceNgn).toFixed(2) : entry.valueNgn,
+            }
+          })
+          const nextTotalUsd = nextAssets.reduce(
+            (sum, a) => sum + (toNumber(a.valueUsd) ?? 0),
+            0,
+          )
+          const nextWalletTotal: WalletTotal = {
+            ...s.walletTotal,
+            totalUsd: nextTotalUsd.toFixed(2),
+            assets: nextAssets,
+          }
+          return {
+            walletTotal: nextWalletTotal,
+            walletUpdatedAt: Date.now(),
+            balances: balancesOf(nextWalletTotal),
+          }
         }),
       setRates: (rawRates, updatedAt = Date.now()) =>
         set({
