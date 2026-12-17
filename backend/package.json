@@ -16,6 +16,7 @@
     "db:push": "drizzle-kit push && tsx src/db/apply-sql.ts",
     "db:seed": "tsx src/db/seeds/index.ts",
     "db:studio": "drizzle-kit studio",
+    "user:role": "tsx scripts/set-role.ts",
     "reconcile": "tsx scripts/reconcile.ts",
     "channels": "tsx scripts/channels.ts",
     "login": "tsx scripts/login.ts",

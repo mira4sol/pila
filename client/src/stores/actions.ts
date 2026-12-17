@@ -1,4 +1,9 @@
-import { activityId, offrampToTx, transferToTx } from '#/lib/activity'
+import {
+  activityId,
+  offrampToTx,
+  parseActivityId,
+  transferToTx,
+} from '#/lib/activity'
 import { fromApiAsset, toApiAmount, toApiAsset } from '#/lib/api-assets'
 import { ASSETS, assetAmount } from '#/lib/assets'
 import { userFromEmail } from '#/lib/auth'
@@ -609,7 +614,43 @@ export const copyDepositInvoice = (): void => {
   void copyWithToast(flow().deposit.invoice)
 }
 
-export const openDepositNearby = (): void => {
+export const openDepositNearby = (txId?: string): void => {
+  if (txId) {
+    const parsed = parseActivityId(txId)
+    const rawDeposit =
+      parsed?.source === 'dep'
+        ? activity().deposits.find((d) => d.id === parsed.id)
+        : undefined
+    const tx = readTransaction(txId)
+    if (rawDeposit && rawDeposit.status === 'open') {
+      flow().patchDeposit({
+        asset: fromApiAsset(rawDeposit.asset),
+        amount: rawDeposit.amount,
+        invoice: rawDeposit.invoice,
+        paymentHash: rawDeposit.paymentHash,
+        sessionId: rawDeposit.shortId ?? '',
+        expiresAt: Date.parse(rawDeposit.expiresAt),
+        txId,
+      })
+      ui().goTo('d-nearby')
+      return
+    }
+    if (tx && tx.kind === 'dep' && tx.status === 'open' && tx.amount != null) {
+      flow().patchDeposit({
+        asset: tx.asset,
+        amount: String(tx.amount),
+        invoice: tx.party,
+        paymentHash: tx.ref,
+        sessionId: tx.sessionId ?? '',
+        expiresAt: tx.expiresAt ?? 0,
+        txId: tx.id,
+      })
+      ui().goTo('d-nearby')
+      return
+    }
+    notify('This invoice is no longer open for nearby payment.')
+    return
+  }
   if (!flow().deposit.invoice || !flow().deposit.paymentHash) {
     notify('Create an invoice first before receiving nearby.')
     return
@@ -808,7 +849,11 @@ const isShowing = (id: string, views: readonly SheetView[]): boolean => {
 
 const isShowingDepositInvoice = (id: string): boolean => {
   const { sheet } = ui()
-  return sheet.open && sheet.view === 'd-inv' && flow().deposit.txId === id
+  return (
+    sheet.open &&
+    (sheet.view === 'd-inv' || sheet.view === 'd-nearby') &&
+    flow().deposit.txId === id
+  )
 }
 
 const onInvoiceExpired = (tx: Transaction): void => {

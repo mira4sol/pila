@@ -35,10 +35,12 @@ export type IsoDate = string
 /* ---------- auth & profile ---------- */
 
 export type KycStatus = 'unverified' | 'pending' | 'verified' | 'failed'
+export type UserRole = 'user' | 'admin'
 
 export type UserProfile = {
   readonly id: string
   readonly email: string
+  readonly role: UserRole
   readonly country: string | null
   readonly defaultCurrency: string | null
   readonly kycStatus: KycStatus
@@ -450,4 +452,231 @@ export type NearbySettleReceipt = {
 export type NearbySettleResponse = {
   readonly transfer: Transfer
   readonly receipt: NearbySettleReceipt
+}
+
+/* ---------- admin ---------- */
+
+export type AdminUpdatableKycStatus = 'unverified' | 'pending' | 'verified'
+export type AdminUsersSort =
+  | 'holdings_desc'
+  | 'holdings_asc'
+  | 'newest'
+  | 'oldest'
+  | 'email_asc'
+
+export type AdminKycCounts = {
+  readonly verified: number
+  readonly pending: number
+  readonly unverified: number
+  readonly failed: number
+}
+
+export type AdminUserAsset = {
+  readonly asset: ApiAssetSymbol
+  readonly amount: DecimalString
+  readonly baseUnits: string
+  readonly priceUsd: DecimalString | null
+  readonly priceNgn: DecimalString | null
+  readonly priceSource: PriceSource
+  readonly valueUsd: DecimalString | null
+  readonly valueNgn: DecimalString | null
+  readonly sharePercent: number
+}
+
+export type AdminUserSummary = {
+  readonly id: string
+  readonly email: string
+  readonly role: UserRole
+  readonly status: 'active' | 'suspended'
+  readonly kycStatus: KycStatus
+  readonly kycCompleted: boolean
+  readonly country: string | null
+  readonly defaultCurrency: string | null
+  readonly createdAt: IsoDate
+  readonly totalUsd: DecimalString
+  readonly totalNgn: DecimalString | null
+  readonly complete: boolean
+  readonly nonZeroAssetsCount: number
+  readonly assets: readonly AdminUserAsset[]
+}
+
+export type AdminPlatformAssetHolding = {
+  readonly asset: ApiAssetSymbol
+  readonly amount: DecimalString
+  readonly baseUnits: string
+  readonly holdersCount: number
+  readonly priceUsd: DecimalString | null
+  readonly priceNgn: DecimalString | null
+  readonly priceSource: PriceSource
+  readonly valueUsd: DecimalString | null
+  readonly valueNgn: DecimalString | null
+  readonly sharePercent: number
+}
+
+export type AdminTodayAssetVolume = {
+  readonly asset: ApiAssetSymbol
+  readonly totalAmount: DecimalString
+  readonly totalBaseUnits: string
+  readonly depositAmount: DecimalString
+  readonly transferAmount: DecimalString
+  readonly internalTransferAmount: DecimalString
+  readonly externalTransferAmount: DecimalString
+  readonly offrampAmount: DecimalString
+  readonly txCount: number
+  readonly depositCount: number
+  readonly transferCount: number
+  readonly offrampCount: number
+  readonly valueUsd: DecimalString | null
+  readonly valueNgn: DecimalString | null
+  readonly sharePercent: number
+}
+
+export type AdminOverview = {
+  readonly users: {
+    readonly total: number
+    readonly active: number
+    readonly suspended: number
+    readonly admins: number
+    readonly newLast7Days: number
+    readonly newLast30Days: number
+    readonly kyc: AdminKycCounts
+  }
+  readonly holdings: {
+    readonly totalUsd: DecimalString
+    readonly totalNgn: DecimalString | null
+    readonly usdNgnRate: DecimalString | null
+    readonly usdNgnRateAsOf: IsoDate | null
+    readonly complete: boolean
+    readonly pricesAsOf: IsoDate | null
+    readonly pricesStale: boolean
+    readonly assets: readonly AdminPlatformAssetHolding[]
+  }
+  readonly today: {
+    readonly since: IsoDate
+    readonly totalMovedUsd: DecimalString
+    readonly totalMovedNgn: DecimalString | null
+    readonly complete: boolean
+    readonly totalTxCount: number
+    readonly depositCount: number
+    readonly transferCount: number
+    readonly offrampCount: number
+    readonly byAsset: readonly AdminTodayAssetVolume[]
+  }
+  readonly activity: {
+    readonly deposits: {
+      readonly total: number
+      readonly paid: number
+      readonly open: number
+    }
+    readonly transfers: {
+      readonly total: number
+      readonly succeeded: number
+      readonly pending: number
+      readonly failed: number
+    }
+    readonly offramps: {
+      readonly total: number
+      readonly completed: number
+      readonly pending: number
+      readonly processing: number
+      readonly failed: number
+    }
+  }
+  readonly recentUsers: readonly AdminUserSummary[]
+}
+
+export type AdminUsersQuery = {
+  readonly q?: string
+  readonly kyc?: 'all' | KycStatus
+  readonly role?: 'all' | UserRole
+  readonly sort?: AdminUsersSort
+  readonly limit?: number
+  readonly offset?: number
+}
+
+export type AdminUsersResponse = {
+  readonly summary: {
+    readonly totalUsers: number
+    readonly filteredUsers: number
+    readonly verifiedCount: number
+    readonly kycCounts: AdminKycCounts
+    readonly totalHoldingsUsd: DecimalString
+    readonly totalHoldingsNgn: DecimalString | null
+    readonly usdNgnRate: DecimalString | null
+    readonly pricesAsOf: IsoDate | null
+    readonly pricesStale: boolean
+  }
+  readonly total: number
+  readonly limit: number
+  readonly offset: number
+  readonly users: readonly AdminUserSummary[]
+}
+
+export type AdminUserTransaction = {
+  readonly id: string
+  readonly kind:
+    | 'deposit'
+    | 'internal_transfer'
+    | 'external_transfer'
+    | 'offramp'
+  readonly direction: 'in' | 'out'
+  readonly status: string
+  readonly asset: ApiAssetSymbol
+  readonly amount: DecimalString
+  readonly valueUsd: DecimalString | null
+  readonly valueNgn: DecimalString | null
+  readonly counterparty: string | null
+  readonly reference: string | null
+  readonly createdAt: IsoDate
+}
+
+export type AdminUserDetail = {
+  readonly user: {
+    readonly id: string
+    readonly email: string
+    readonly role: UserRole
+    readonly status: 'active' | 'suspended'
+    readonly kycStatus: KycStatus
+    readonly kycCompleted: boolean
+    readonly country: string | null
+    readonly defaultCurrency: string | null
+    readonly createdAt: IsoDate
+    readonly updatedAt: IsoDate
+  }
+  readonly kyc: {
+    readonly status: KycStatus
+    readonly latestVerification: {
+      readonly referenceId: string
+      readonly status: string
+      readonly resultSummary: Readonly<Record<string, unknown>> | null
+      readonly createdAt: IsoDate
+      readonly updatedAt: IsoDate
+    } | null
+  }
+  readonly portfolio: {
+    readonly totalUsd: DecimalString
+    readonly totalNgn: DecimalString | null
+    readonly usdNgnRate: DecimalString | null
+    readonly usdNgnRateAsOf: IsoDate | null
+    readonly complete: boolean
+    readonly pricesAsOf: IsoDate | null
+    readonly pricesStale: boolean
+    readonly assets: readonly AdminUserAsset[]
+  }
+  readonly activity: {
+    readonly paidDepositsCount: number
+    readonly transfersCount: number
+    readonly completedOfframpsCount: number
+  }
+  readonly recentTransactions: readonly AdminUserTransaction[]
+}
+
+export type AdminUserMutationResponse = {
+  readonly id: string
+  readonly email: string
+  readonly role: UserRole
+  readonly status: 'active' | 'suspended'
+  readonly kycStatus: KycStatus
+  readonly kycCompleted: boolean
+  readonly updatedAt: IsoDate
 }

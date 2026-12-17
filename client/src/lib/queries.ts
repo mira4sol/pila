@@ -2,6 +2,11 @@ import { queryOptions } from '@tanstack/react-query'
 import type { QueryKey } from '@tanstack/react-query'
 import { isLiveDeposit, isLiveOfframp, isLiveTransfer } from '#/lib/activity'
 import {
+  getAdminOverview,
+  getAdminUserDetail,
+  listAdminUsers,
+} from '#/lib/http_requests/admin.request'
+import {
   listNgBanks,
   resolveNgAccount,
 } from '#/lib/http_requests/banks.request'
@@ -25,7 +30,7 @@ import { queryClient } from '#/lib/query-client'
 import { useActivityStore } from '#/stores/activity-store'
 import { useUserStore } from '#/stores/user-store'
 import { useWalletStore } from '#/stores/wallet-store'
-import type { OfframpInput } from '#/types/api'
+import type { AdminUsersQuery, OfframpInput } from '#/types/api'
 
 /** Newest items fetched per activity source. */
 export const ACTIVITY_LIMIT = 100
@@ -222,3 +227,53 @@ export const paymentLinkQuery = (shortId: string) =>
       return Date.parse(link.expiresAt) > Date.now() ? DETAIL_POLL_MS : false
     },
   })
+
+/* ---------- admin ---------- */
+
+const ADMIN_KEY = ['admin'] as const
+
+const shouldRetryAdmin = (failureCount: number, error: unknown): boolean =>
+  !(
+    error instanceof ApiError &&
+    (error.status === 401 || error.status === 403 || error.status === 404)
+  ) && failureCount < 2
+
+export const adminOverviewQuery = queryOptions({
+  queryKey: [...ADMIN_KEY, 'overview'] as const,
+  queryFn: ({ signal }) => getAdminOverview(signal),
+  staleTime: 15_000,
+  refetchInterval: 60_000,
+  retry: shouldRetryAdmin,
+})
+
+export const adminUsersQuery = (params: AdminUsersQuery) =>
+  queryOptions({
+    queryKey: [...ADMIN_KEY, 'users', params] as const,
+    queryFn: ({ signal }) => listAdminUsers(params, signal),
+    staleTime: 15_000,
+    retry: shouldRetryAdmin,
+  })
+
+export const adminUserDetailQuery = (userId: string) =>
+  queryOptions({
+    queryKey: [...ADMIN_KEY, 'user', userId] as const,
+    queryFn: ({ signal }) => getAdminUserDetail(userId, signal),
+    staleTime: 10_000,
+    retry: shouldRetryAdmin,
+  })
+
+export const invalidateAdminQueries = async (
+  userId?: string,
+): Promise<void> => {
+  await Promise.all([
+    queryClient.invalidateQueries({ queryKey: [...ADMIN_KEY, 'overview'] }),
+    queryClient.invalidateQueries({ queryKey: [...ADMIN_KEY, 'users'] }),
+    ...(userId
+      ? [
+          queryClient.invalidateQueries({
+            queryKey: [...ADMIN_KEY, 'user', userId],
+          }),
+        ]
+      : []),
+  ])
+}

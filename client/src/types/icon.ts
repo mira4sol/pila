@@ -31,3 +31,7 @@ export type IconName =
   | 'nearby'
   | 'bluetooth'
   | 'nfc'
+  | 'users'
+  | 'grid'
+  | 'refresh'
+  | 'activity'

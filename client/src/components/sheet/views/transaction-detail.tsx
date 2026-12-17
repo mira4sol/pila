@@ -28,7 +28,11 @@ import {
   txSign,
   txTitle,
 } from '#/lib/transactions'
-import { openDeposit, sharePaymentLink } from '#/stores/actions'
+import {
+  openDeposit,
+  openDepositNearby,
+  sharePaymentLink,
+} from '#/stores/actions'
 import { useNow } from '#/stores/clock-store'
 import type { Transaction } from '#/types/wallet'
 
@@ -80,16 +84,25 @@ const OpenInvoiceDetail = ({ tx }: { readonly tx: Transaction }) => (
     </p>
     <SmallQr value={tx.party} />
     <CodeBox value={tx.party} />
-    <Button
-      variant="secondary"
-      wide
-      className="mt-2.5"
-      onClick={() => sharePaymentLink(tx.id)}
-      data-share
-    >
-      <Icon name="link" />
-      Share as link
-    </Button>
+    <div className="mt-2.5 grid grid-cols-2 gap-2">
+      <Button
+        variant="secondary"
+        wide
+        onClick={() => sharePaymentLink(tx.id)}
+        data-share
+      >
+        <Icon name="link" />
+        Share link
+      </Button>
+      <Button
+        variant="secondary"
+        wide
+        onClick={() => openDepositNearby(tx.id)}
+      >
+        <Icon name="nearby" />
+        Receive nearby
+      </Button>
+    </div>
     <SummaryList
       rows={[
         ['Created', formatDateTime(tx.ts)],

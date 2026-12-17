@@ -190,7 +190,7 @@ export const DepositInvoiceView = () => {
           <Icon name="link" />
           Share link
         </Button>
-        <Button variant="secondary" wide onClick={openDepositNearby}>
+        <Button variant="secondary" wide onClick={() => openDepositNearby()}>
           <Icon name="nearby" />
           Receive nearby
         </Button>

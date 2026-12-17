@@ -14,6 +14,7 @@ export const MobileHomeHeader = () => {
   const openSheet = useUiStore((s) => s.openSheet)
   const currency = useWalletStore((s) => s.currency)
   const toggleCurrency = useWalletStore((s) => s.toggleCurrency)
+  const showMobileRateCard = useWalletStore((s) => s.showMobileRateCard)
   const total = useTotalBalance()
   return (
     <>
@@ -77,9 +78,11 @@ export const MobileHomeHeader = () => {
           Withdraw
         </Button>
       </div>
-      <div className="dt:hidden">
-        <RateCard />
-      </div>
+      {showMobileRateCard ? (
+        <div className="dt:hidden">
+          <RateCard />
+        </div>
+      ) : null}
     </>
   )
 }

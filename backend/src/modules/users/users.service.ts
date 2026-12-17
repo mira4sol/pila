@@ -13,6 +13,7 @@ import { ensureUserAccounts } from '../ledger/ledger.service.js';
 export interface UserProfile {
   id: string;
   email: string;
+  role: User['role'];
   country: string | null;
   defaultCurrency: string | null;
   kycStatus: User['kycStatus'];
@@ -27,6 +28,7 @@ export interface UpdateProfileInput {
 export const toUserProfile = (user: User): UserProfile => ({
   id: user.id,
   email: user.email,
+  role: user.role,
   country: user.country,
   defaultCurrency: user.defaultCurrency,
   kycStatus: user.kycStatus,

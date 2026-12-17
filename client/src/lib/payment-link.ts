@@ -29,3 +29,11 @@ export const parsePaymentRedirect = (
   if (!match) return null
   return { path: value, shortId: match[1] }
 }
+
+export type AdminRedirectPath = '/admin' | '/admin/users'
+
+/** Accepts only safe internal `/admin` or `/admin/users` paths for post-login redirect. */
+export const parseAdminRedirect = (value: unknown): AdminRedirectPath | null => {
+  if (value === '/admin' || value === '/admin/users') return value
+  return null
+}

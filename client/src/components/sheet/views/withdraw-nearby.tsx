@@ -3,7 +3,7 @@ import { Button } from '#/components/ui/button'
 import { Icon } from '#/components/ui/icon'
 import { IconTile } from '#/components/ui/icon-tile'
 import { Spinner } from '#/components/ui/spinner'
-import { ErrorText, Hint, Lead } from '#/components/ui/typography'
+import { ErrorText, Hint, Lead, Note } from '#/components/ui/typography'
 import { useDeviceKeyStore } from '#/hooks/use-device-key'
 import { isNativePlatform } from '#/lib/nearby/native-bridge'
 import type { DiscoveredBleDevice } from '#/lib/nearby/native-bridge'
@@ -83,6 +83,13 @@ export const WithdrawNearbyPickView = () => {
   return (
     <>
       <Lead>How do you want to connect?</Lead>
+
+      {!isNativePlatform() ? (
+        <Note className="mt-0 mb-3 border border-[rgba(245,151,58,.35)] bg-acs text-ac">
+          Pay nearby requires the Pila Android or iOS app to work over Bluetooth
+          and NFC.
+        </Note>
+      ) : null}
 
       <div className="mb-3 rounded-[16px] border border-ln bg-s2 px-3.5 py-3 text-[13px] leading-[1.45]">
         {online ? (

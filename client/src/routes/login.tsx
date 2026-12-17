@@ -1,6 +1,6 @@
 import { createFileRoute, redirect } from '@tanstack/react-router'
 import { AuthPage } from '#/components/auth/auth-page'
-import { parsePaymentRedirect } from '#/lib/payment-link'
+import { parseAdminRedirect, parsePaymentRedirect } from '#/lib/payment-link'
 import { isSignedIn } from '#/stores/session-store'
 
 const LoginRoute = () => {
@@ -10,8 +10,11 @@ const LoginRoute = () => {
 
 export const Route = createFileRoute('/login')({
   validateSearch: (search: Record<string, unknown>): { redirect?: string } => {
-    const parsed = parsePaymentRedirect(search.redirect)
-    return parsed ? { redirect: parsed.path } : {}
+    const payment = parsePaymentRedirect(search.redirect)
+    if (payment) return { redirect: payment.path }
+    const adminPath = parseAdminRedirect(search.redirect)
+    if (adminPath) return { redirect: adminPath }
+    return {}
   },
   beforeLoad: ({ search }) => {
     if (!isSignedIn()) return
@@ -22,6 +25,10 @@ export const Route = createFileRoute('/login')({
         params: { shortId: target.shortId },
         replace: true,
       })
+    }
+    const adminPath = parseAdminRedirect(search.redirect)
+    if (adminPath) {
+      throw redirect({ to: adminPath, replace: true })
     }
     throw redirect({ to: '/', replace: true })
   },

@@ -12,7 +12,7 @@ import {
 } from '#/lib/auth'
 import { countdown } from '#/lib/format'
 import { ApiError, errorMessage } from '#/lib/http-client'
-import { parsePaymentRedirect } from '#/lib/payment-link'
+import { parseAdminRedirect, parsePaymentRedirect } from '#/lib/payment-link'
 import { completeSignIn, notify } from '#/stores/actions'
 import { useNavigate } from '@tanstack/react-router'
 import type { FormEvent } from 'react'
@@ -136,6 +136,11 @@ export const OtpStep = ({ email, redirectTo, onChangeEmail }: OtpStepProps) => {
             params: { shortId: target.shortId },
             replace: true,
           })
+          return
+        }
+        const adminPath = parseAdminRedirect(redirectTo)
+        if (adminPath && session.user.role === 'admin') {
+          void navigate({ to: adminPath, replace: true })
           return
         }
         void navigate({ to: '/', replace: true })

@@ -21,6 +21,7 @@ import type {
   Transfer,
   TransferStatus,
   UserProfile,
+  UserRole,
   WalletTotal,
 } from '#/types/api'
 import type { DisplayCurrency } from '#/types/wallet'
@@ -40,6 +41,7 @@ const KYC_STATUSES = [
   'failed',
 ] as const satisfies readonly KycStatus[]
 const USER_STATUSES = ['active', 'suspended'] as const
+const USER_ROLES = ['user', 'admin'] as const satisfies readonly UserRole[]
 const DEPOSIT_STATUSES = [
   'open',
   'paid',
@@ -118,6 +120,7 @@ export const isUserProfile = (value: unknown): value is UserProfile =>
   isRecord(value) &&
   isString(value.id) &&
   isString(value.email) &&
+  isOneOf(value.role, USER_ROLES) &&
   isNullableString(value.country) &&
   isNullableString(value.defaultCurrency) &&
   isOneOf(value.kycStatus, KYC_STATUSES) &&

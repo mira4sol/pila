@@ -4,6 +4,7 @@ import { ASSETS, balancesOf } from '#/lib/assets'
 import type { Balances } from '#/lib/assets'
 import { fromApiAsset, toNumber } from '#/lib/api-assets'
 import {
+  isBoolean,
   isFiniteNumber,
   isNullableString,
   isRecord,
@@ -21,6 +22,7 @@ import type { DisplayCurrency } from '#/types/wallet'
 
 type PersistedWalletSlice = {
   readonly currency: DisplayCurrency
+  readonly showMobileRateCard: boolean
   readonly ownerId: string | null
   readonly walletTotal: WalletTotal | null
   readonly walletUpdatedAt: number
@@ -35,6 +37,7 @@ type WalletState = PersistedWalletSlice & {
   readonly rates: LiveRates | null
   setCurrency: (currency: DisplayCurrency) => void
   toggleCurrency: () => void
+  setShowMobileRateCard: (show: boolean) => void
   setOwner: (ownerId: string) => void
   setWalletTotal: (total: WalletTotal, updatedAt?: number) => void
   applyOfflineDebit: (asset: ApiAssetSymbol, amount: number) => void
@@ -57,6 +60,9 @@ const hydrateWallet = (
   const currency = isDisplayCurrency(persisted.currency)
     ? persisted.currency
     : current.currency
+  const showMobileRateCard = isBoolean(persisted.showMobileRateCard)
+    ? persisted.showMobileRateCard
+    : current.showMobileRateCard
   const ownerId = isNullableString(persisted.ownerId)
     ? persisted.ownerId
     : null
@@ -76,6 +82,7 @@ const hydrateWallet = (
   return {
     ...current,
     currency,
+    showMobileRateCard,
     ownerId,
     walletTotal,
     walletUpdatedAt,
@@ -90,6 +97,7 @@ export const useWalletStore = create<WalletState>()(
   persist(
     (set) => ({
       currency: 'USD',
+      showMobileRateCard: false,
       ...EMPTY_PRIVATE_WALLET,
       rawRates: null,
       ratesUpdatedAt: 0,
@@ -98,6 +106,8 @@ export const useWalletStore = create<WalletState>()(
       setCurrency: (currency) => set({ currency }),
       toggleCurrency: () =>
         set((s) => ({ currency: s.currency === 'USD' ? 'NGN' : 'USD' })),
+      setShowMobileRateCard: (showMobileRateCard) =>
+        set({ showMobileRateCard }),
       setOwner: (ownerId) =>
         set((s) =>
           s.ownerId !== null && s.ownerId !== ownerId
@@ -160,6 +170,7 @@ export const useWalletStore = create<WalletState>()(
       storage: safeJsonStorage,
       partialize: (s): PersistedWalletSlice => ({
         currency: s.currency,
+        showMobileRateCard: s.showMobileRateCard,
         ownerId: s.ownerId,
         walletTotal: s.walletTotal,
         walletUpdatedAt: s.walletUpdatedAt,

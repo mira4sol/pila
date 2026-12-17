@@ -6,6 +6,7 @@ import { CurrencyToggle } from '#/components/wallet/currency-toggle'
 import { useTotalBalance } from '#/hooks/use-total-balance'
 import type { AppPath } from '#/lib/navigation'
 import { useActivity } from '#/hooks/use-activity'
+import { useCurrentUser } from '#/hooks/use-current-user'
 import { isLive } from '#/lib/transactions'
 import { useUiStore } from '#/stores/ui-store'
 import type { IconName } from '#/types/icon'
@@ -68,6 +69,7 @@ const PendingCount = () => {
 /** Desktop sidebar: brand, wallet total, live rate and navigation. */
 export const Sidebar = () => {
   const openSheet = useUiStore((s) => s.openSheet)
+  const user = useCurrentUser()
   return (
     <aside
       className="sticky top-0 flex h-dvh flex-col gap-3 overflow-auto border-r border-ln px-[18px] py-[22px] max-dt:hidden"
@@ -88,6 +90,11 @@ export const Sidebar = () => {
           Transactions
           <PendingCount />
         </NavItem>
+        {user?.isAdmin ? (
+          <NavItem to="/admin" icon="shield">
+            Admin
+          </NavItem>
+        ) : null}
       </nav>
       <div className="mt-auto flex flex-col gap-1.5">
         <button

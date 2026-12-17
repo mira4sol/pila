@@ -44,8 +44,18 @@ export const updateUserKycStatus = async (
   db: DbOrTx,
   userId: string,
   status: User['kycStatus'],
-): Promise<void> => {
-  await db.update(users).set({ kycStatus: status }).where(eq(users.id, userId));
+): Promise<User | undefined> => {
+  const [user] = await db.update(users).set({ kycStatus: status }).where(eq(users.id, userId)).returning();
+  return user;
+};
+
+export const updateUserRole = async (
+  db: DbOrTx,
+  userId: string,
+  role: User['role'],
+): Promise<User | undefined> => {
+  const [user] = await db.update(users).set({ role }).where(eq(users.id, userId)).returning();
+  return user;
 };
 
 export const updateUserProfile = async (

@@ -1,4 +1,4 @@
-export type AppPath = '/' | '/transactions' | '/login'
+export type AppPath = '/' | '/transactions' | '/login' | '/admin' | '/admin/users'
 
 type Navigate = (to: AppPath) => void
 

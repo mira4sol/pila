@@ -31,6 +31,7 @@ const timestamps = {
 
 export const kycStatus = pgEnum('kyc_status', ['unverified', 'pending', 'verified', 'failed']);
 export const userStatus = pgEnum('user_status', ['active', 'suspended']);
+export const userRole = pgEnum('user_role', ['user', 'admin']);
 export const accountType = pgEnum('account_type', [
   'user',
   'node_float',
@@ -72,6 +73,7 @@ export const users = pgTable(
   {
     id: uuid('id').primaryKey().defaultRandom(),
     email: text('email').notNull(),
+    role: userRole('role').notNull().default('user'),
     country: text('country'),
     defaultCurrency: text('default_currency'),
     kycStatus: kycStatus('kyc_status').notNull().default('unverified'),
@@ -482,6 +484,7 @@ export const nearbyAuthorizations = pgTable(
 );
 
 export type User = typeof users.$inferSelect;
+export type UserRole = (typeof userRole.enumValues)[number];
 export type Account = typeof accounts.$inferSelect;
 export type LedgerTransaction = typeof ledgerTransactions.$inferSelect;
 export type LedgerEntry = typeof ledgerEntries.$inferSelect;

@@ -3,6 +3,7 @@ import { config } from './config/index.js';
 import { cors } from './middleware/cors.js';
 import { getLiquidityReport } from './modules/liquidity/liquidity.service.js';
 import { errorHandler, notFoundHandler } from './middleware/error-handler.js';
+import { adminRouter } from './modules/admin/admin.routes.js';
 import { assetsRouter } from './modules/assets/assets.routes.js';
 import { authRouter } from './modules/auth/auth.routes.js';
 import { banksRouter } from './modules/banks/banks.routes.js';
@@ -53,6 +54,7 @@ export const createApp = (): Express => {
   app.use('/v1/recipients', recipientsRouter);
   app.use('/v1/banks', banksRouter);
   app.use('/v1/offramps', offrampsRouter);
+  app.use('/v1/admin', adminRouter);
 
   app.use(notFoundHandler);
   app.use(errorHandler);
