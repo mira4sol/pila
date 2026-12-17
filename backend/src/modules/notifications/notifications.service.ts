@@ -1,4 +1,3 @@
-import type { AssetSymbol } from '../../config/assets.js';
 import { config } from '../../config/index.js';
 import { db } from '../../db/client.js';
 import { renderDepositConfirmedEmail } from '../../emails/deposit-confirmed-email.js';
@@ -12,13 +11,9 @@ import { PRICE_DECIMALS } from '../prices/prices.service.js';
 import type { TransferRecord } from '../../repositories/transfers.repository.js';
 import { findUserById } from '../../repositories/users.repository.js';
 import { logger } from '../../utils/logger.js';
-import { getUserBalances } from '../ledger/ledger.service.js';
 
 const { network } = config.fiber;
 const NETWORK_LABEL = `Fiber Network · ${network.charAt(0).toUpperCase()}${network.slice(1)}`;
-
-const balanceOf = async (userId: string, asset: AssetSymbol): Promise<bigint> =>
-  (await getUserBalances(db, userId)).find((b) => b.asset === asset)?.balance ?? 0n;
 
 const recipientEmail = async (userId: string): Promise<string> => {
   const user = await findUserById(db, userId);
@@ -49,16 +44,12 @@ const deliver = async (
 /** Call once, after the deposit's credit has committed (creditPaidDeposit returned true). */
 export const notifyDepositConfirmed = (deposit: InvoiceRecord): Promise<void> =>
   deliver('deposit_confirmed', { invoiceId: deposit.id }, async () => {
-    const [to, newBalance] = await Promise.all([
-      recipientEmail(deposit.userId),
-      balanceOf(deposit.userId, deposit.asset),
-    ]);
+    const to = await recipientEmail(deposit.userId);
     await sendEmail({
       to,
       ...renderDepositConfirmedEmail({
         asset: deposit.asset,
         amount: deposit.amount,
-        newBalance,
         depositId: deposit.id,
         paymentHash: deposit.paymentHash,
         confirmedAt: deposit.paidAt ?? new Date(),
@@ -70,10 +61,7 @@ export const notifyDepositConfirmed = (deposit: InvoiceRecord): Promise<void> =>
 /** Call once, with the offramp returned by the conditional update that marked it completed. */
 export const notifyOfframpCompleted = (offramp: OfframpRecord): Promise<void> =>
   deliver('offramp_completed', { offrampId: offramp.id }, async () => {
-    const [to, newBalance] = await Promise.all([
-      recipientEmail(offramp.userId),
-      balanceOf(offramp.userId, offramp.asset),
-    ]);
+    const to = await recipientEmail(offramp.userId);
     const rate = offramp.usdNgnRate;
     await sendEmail({
       to,
@@ -92,7 +80,6 @@ export const notifyOfframpCompleted = (offramp: OfframpRecord): Promise<void> =>
         accountName: offramp.destination.accountName,
         accountNumber: offramp.destination.accountNumber,
         bankName: offramp.destination.bankName,
-        newBalance,
         reference: offramp.reference,
         completedAt: offramp.completedAt ?? new Date(),
       }),
@@ -102,17 +89,13 @@ export const notifyOfframpCompleted = (offramp: OfframpRecord): Promise<void> =>
 /** Call once, with the transfer returned by the settlement that marked it succeeded. */
 export const notifyWithdrawalConfirmed = (transfer: TransferRecord): Promise<void> =>
   deliver('withdrawal_confirmed', { transferId: transfer.id }, async () => {
-    const [to, newBalance] = await Promise.all([
-      recipientEmail(transfer.senderUserId),
-      balanceOf(transfer.senderUserId, transfer.asset),
-    ]);
+    const to = await recipientEmail(transfer.senderUserId);
     await sendEmail({
       to,
       ...renderWithdrawalConfirmedEmail({
         asset: transfer.asset,
         amount: transfer.amount,
         fee: transfer.fee,
-        newBalance,
         transferId: transfer.id,
         destination: transfer.destination ?? '',
         paymentHash: transfer.fiberPaymentHash,

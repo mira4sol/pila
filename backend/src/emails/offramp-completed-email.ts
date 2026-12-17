@@ -31,7 +31,6 @@ export interface OfframpCompletedEmailInput {
   accountName: string;
   accountNumber: string;
   bankName: string;
-  newBalance: bigint;
   reference: string;
   completedAt: Date;
 }
@@ -70,11 +69,6 @@ export const renderOfframpCompletedEmail = (input: OfframpCompletedEmailInput): 
     ...(input.usdNgnRate ? [{ label: 'Rate', value: `$1 = ₦${input.usdNgnRate}` }] : []),
     { label: 'Date', value: formatDateTime(input.completedAt) },
     { label: 'Reference', value: input.reference, mono: true },
-    {
-      label: `New ${input.asset} balance`,
-      value: `${formatAmount(input.newBalance, input.asset)} ${input.asset}`,
-      emphasis: true,
-    },
   ];
 
   const body = [

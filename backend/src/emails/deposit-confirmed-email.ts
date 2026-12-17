@@ -17,7 +17,6 @@ import {
 export interface DepositConfirmedEmailInput {
   asset: AssetSymbol;
   amount: bigint;
-  newBalance: bigint;
   depositId: string;
   paymentHash: string;
   confirmedAt: Date;
@@ -27,9 +26,8 @@ export interface DepositConfirmedEmailInput {
 export const renderDepositConfirmedEmail = (input: DepositConfirmedEmailInput): RenderedEmail => {
   const { asset } = input;
   const amount = formatAmount(input.amount, asset);
-  const balance = `${formatAmount(input.newBalance, asset)} ${asset}`;
   const subject = `You received ${amount} ${asset}`;
-  const preheader = `Your deposit of ${amount} ${asset} is confirmed. New balance: ${balance}.`;
+  const preheader = `Your deposit of ${amount} ${asset} is confirmed.`;
 
   const rows: DetailRow[] = [
     { label: 'Asset', value: `${getAsset(asset).name} (${asset})` },
@@ -37,7 +35,6 @@ export const renderDepositConfirmedEmail = (input: DepositConfirmedEmailInput): 
     { label: 'Date', value: formatDateTime(input.confirmedAt) },
     { label: 'Reference', value: shorten(input.depositId, 8, 4), mono: true },
     { label: 'Payment hash', value: shorten(input.paymentHash), mono: true },
-    { label: 'New balance', value: balance, emphasis: true },
   ];
 
   const body = [

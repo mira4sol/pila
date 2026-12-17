@@ -18,7 +18,6 @@ export interface WithdrawalConfirmedEmailInput {
   asset: AssetSymbol;
   amount: bigint;
   fee: bigint;
-  newBalance: bigint;
   transferId: string;
   /** The invoice or keysend pubkey the funds went to. */
   destination: string;
@@ -32,7 +31,7 @@ export const renderWithdrawalConfirmedEmail = (input: WithdrawalConfirmedEmailIn
   const amount = formatAmount(input.amount, asset);
   const withUnit = (value: bigint): string => `${formatAmount(value, asset)} ${asset}`;
   const subject = `You sent ${amount} ${asset}`;
-  const preheader = `Your withdrawal of ${amount} ${asset} was delivered. New balance: ${withUnit(input.newBalance)}.`;
+  const preheader = `Your withdrawal of ${amount} ${asset} was delivered.`;
 
   const rows: DetailRow[] = [
     { label: 'Sent', value: withUnit(input.amount) },
@@ -44,7 +43,6 @@ export const renderWithdrawalConfirmedEmail = (input: WithdrawalConfirmedEmailIn
     { label: 'Date', value: formatDateTime(input.confirmedAt) },
     { label: 'Reference', value: shorten(input.transferId, 8, 4), mono: true },
     ...(input.paymentHash ? [{ label: 'Payment hash', value: shorten(input.paymentHash), mono: true }] : []),
-    { label: 'New balance', value: withUnit(input.newBalance), emphasis: true },
   ];
 
   const body = [
