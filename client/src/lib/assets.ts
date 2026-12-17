@@ -40,5 +40,26 @@ export const assetAmount = (n: number, s: AssetSymbol): string =>
 export const hasAnyAsset = (balances: Balances): boolean =>
   ASSET_ORDER.some((s) => balances[s] > 0)
 
+/** Orders assets with non-zero balances first, highest fiat value (then balance) first. */
+export const sortAssetsByBalance = (
+  balances: Balances | undefined,
+  prices?: Readonly<Record<AssetSymbol, number | null>>,
+): readonly AssetSymbol[] => {
+  if (!balances) return ASSET_ORDER
+  return [...ASSET_ORDER].sort((a, b) => {
+    const balA = balances[a]
+    const balB = balances[b]
+    const hasA = balA > 0 ? 1 : 0
+    const hasB = balB > 0 ? 1 : 0
+    if (hasA !== hasB) return hasB - hasA
+
+    const usdA = balA * (prices?.[a] ?? 0)
+    const usdB = balB * (prices?.[b] ?? 0)
+    if (usdA !== usdB) return usdB - usdA
+
+    return balB - balA
+  })
+}
+
 export const isAssetSymbol = (value: unknown): value is AssetSymbol =>
   ASSET_ORDER.some((s) => s === value)

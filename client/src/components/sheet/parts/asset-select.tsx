@@ -1,9 +1,10 @@
 import { useEffect, useRef } from 'react'
 import { AssetIcon } from '#/components/assets/asset-icon'
 import { Icon } from '#/components/ui/icon'
-import { ASSET_ORDER, formatAsset } from '#/lib/assets'
+import { formatAsset, sortAssetsByBalance } from '#/lib/assets'
 import { cn } from '#/lib/cn'
 import { useBalances } from '#/hooks/use-balances'
+import { useRates } from '#/hooks/use-rates'
 import { useUiStore } from '#/stores/ui-store'
 import type { AssetSymbol } from '#/types/wallet'
 
@@ -17,6 +18,8 @@ export const AssetSelect = ({ value, onChange }: AssetSelectProps) => {
   const open = useUiStore((s) => s.assetMenuOpen)
   const setOpen = useUiStore((s) => s.setAssetMenuOpen)
   const { balances } = useBalances()
+  const rates = useRates()
+  const ordered = sortAssetsByBalance(balances, rates?.prices)
   const root = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -47,7 +50,7 @@ export const AssetSelect = ({ value, onChange }: AssetSelectProps) => {
         hidden={!open}
         className="absolute top-[calc(100%+8px)] right-0 z-5 w-[min(290px,78vw)] rounded-2xl border border-ln2 bg-s3 p-1.5 shadow-[0_20px_40px_rgba(0,0,0,.55)]"
       >
-        {ASSET_ORDER.map((asset) => {
+        {ordered.map((asset) => {
           const selected = asset === value
           return (
             <button

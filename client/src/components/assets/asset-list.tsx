@@ -7,7 +7,13 @@ import { AssetRowsSkeleton } from '#/components/ui/row-skeletons'
 import { useBalances } from '#/hooks/use-balances'
 import { useMoney } from '#/hooks/use-money'
 import { useRates, useUsdValue } from '#/hooks/use-rates'
-import { ASSETS, ASSET_ORDER, formatAsset, hasAnyAsset } from '#/lib/assets'
+import {
+  ASSETS,
+  ASSET_ORDER,
+  formatAsset,
+  hasAnyAsset,
+  sortAssetsByBalance,
+} from '#/lib/assets'
 import { cn } from '#/lib/cn'
 import { openDeposit } from '#/stores/actions'
 import type { AssetSymbol } from '#/types/wallet'
@@ -119,6 +125,7 @@ const EmptyAssets = () => (
 /** Asset balances, or an illustrated empty state when the wallet is empty. */
 export const AssetList = () => {
   const { balances, isLoading, isError, retry } = useBalances()
+  const rates = useRates()
   if (isLoading)
     return (
       <AssetRowsSkeleton count={ASSET_ORDER.length} label="Loading balances" />
@@ -128,9 +135,10 @@ export const AssetList = () => {
       <LoadError message="We couldn’t load your balances." onRetry={retry} />
     )
   if (!hasAnyAsset(balances)) return <EmptyAssets />
+  const ordered = sortAssetsByBalance(balances, rates?.prices)
   return (
     <>
-      {ASSET_ORDER.map((asset) => (
+      {ordered.map((asset) => (
         <AssetRow key={asset} asset={asset} balance={balances[asset]} />
       ))}
     </>
