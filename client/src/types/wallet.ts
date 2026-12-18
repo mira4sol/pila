@@ -29,9 +29,9 @@ export type UsRecipient = RecipientBase & {
 
 export type Recipient = NgRecipient | UsRecipient
 
-/** dep: Fiber invoice deposit · dl1: on-chain deposit · rcv: received from user
+/** dep: Fiber invoice deposit · dl1: on-chain deposit · fct: testnet faucet claim · rcv: received from user
  *  user: sent to user · inv: paid invoice · l1: sent on chain · bank: bank payout */
-export type TxKind = 'dep' | 'dl1' | 'rcv' | 'user' | 'inv' | 'l1' | 'bank'
+export type TxKind = 'dep' | 'dl1' | 'fct' | 'rcv' | 'user' | 'inv' | 'l1' | 'bank'
 
 export type TxStatus = 'success' | 'pending' | 'open' | 'failed' | 'expired'
 

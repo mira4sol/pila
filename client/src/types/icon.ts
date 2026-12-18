@@ -35,3 +35,4 @@ export type IconName =
   | 'grid'
   | 'refresh'
   | 'activity'
+  | 'droplet'

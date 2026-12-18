@@ -12,6 +12,7 @@ import {
 import type {
   Deposit,
   DepositStatus,
+  FaucetClaim,
   L1Deposit,
   L1DepositStatus,
   KycStatus,
@@ -157,6 +158,15 @@ export const isL1Deposit = (value: unknown): value is L1Deposit =>
   isFiniteNumber(value.blockNumber) &&
   isFiniteNumber(value.requiredConfirmations) &&
   isNullableString(value.creditedAt) &&
+  isString(value.createdAt)
+
+export const isFaucetClaim = (value: unknown): value is FaucetClaim =>
+  isRecord(value) &&
+  isString(value.id) &&
+  isApiAssetSymbol(value.asset) &&
+  isString(value.amount) &&
+  isString(value.baseUnits) &&
+  isString(value.ledgerTransactionId) &&
   isString(value.createdAt)
 
 export const isTransfer = (value: unknown): value is Transfer =>

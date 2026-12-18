@@ -28,6 +28,7 @@
     "verify:auth": "tsx scripts/verify/auth.ts",
     "verify:kyc": "tsx scripts/verify/kyc.ts",
     "verify:deposits": "tsx scripts/verify/deposits.ts",
+    "verify:faucet": "tsx scripts/verify/faucet.ts",
     "verify:transfers": "tsx scripts/verify/transfers.ts",
     "verify:send": "tsx scripts/verify/send.ts",
     "verify:nearby": "tsx scripts/verify/nearby.ts",

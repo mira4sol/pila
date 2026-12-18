@@ -42,6 +42,7 @@ export const accountType = pgEnum('account_type', [
 export const entryDirection = pgEnum('entry_direction', ['debit', 'credit']);
 export const ledgerTxType = pgEnum('ledger_tx_type', [
   'deposit',
+  'faucet',
   'internal_transfer',
   'external_transfer_reserve',
   'external_transfer_settle',
@@ -555,6 +556,32 @@ export const nearbyAuthorizations = pgTable(
   ],
 );
 
+/**
+ * Testnet faucet claims credited directly on the server ledger.
+ * Cooldown is enforced per (user_id, asset) so CKB and SUSD each have an independent 1-hour timer.
+ */
+export const faucetClaims = pgTable(
+  'faucet_claims',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id),
+    asset: text('asset').notNull(),
+    amount: amount('amount').notNull(),
+    ledgerTransactionId: uuid('ledger_transaction_id')
+      .notNull()
+      .references(() => ledgerTransactions.id),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    unique('faucet_claims_ledger_tx_key').on(t.ledgerTransactionId),
+    check('faucet_claims_amount_positive', sql`${t.amount} > 0`),
+    index('faucet_claims_user_asset_created_idx').on(t.userId, t.asset, t.createdAt),
+    index('faucet_claims_user_created_idx').on(t.userId, t.createdAt),
+  ],
+);
+
 export type User = typeof users.$inferSelect;
 export type UserRole = (typeof userRole.enumValues)[number];
 export type Account = typeof accounts.$inferSelect;
@@ -576,6 +603,8 @@ export type UserDeviceKey = typeof userDeviceKeys.$inferSelect;
 export type NewUserDeviceKey = typeof userDeviceKeys.$inferInsert;
 export type NearbyAuthorization = typeof nearbyAuthorizations.$inferSelect;
 export type NewNearbyAuthorization = typeof nearbyAuthorizations.$inferInsert;
+export type FaucetClaim = typeof faucetClaims.$inferSelect;
+export type NewFaucetClaim = typeof faucetClaims.$inferInsert;
 export type AccountType = (typeof accountType.enumValues)[number];
 export type LedgerTxType = (typeof ledgerTxType.enumValues)[number];
 export type EntryDirection = (typeof entryDirection.enumValues)[number];

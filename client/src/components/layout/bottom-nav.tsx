@@ -6,6 +6,7 @@ import type { IconName } from '#/types/icon'
 const ITEMS: readonly { to: AppPath; icon: IconName; label: string }[] = [
   { to: '/app', icon: 'home', label: 'Home' },
   { to: '/app/transactions', icon: 'tx', label: 'Transactions' },
+  { to: '/app/faucet', icon: 'droplet', label: 'Faucet' },
 ]
 
 /** Floating phone navigation (`.bnav`); the active item shows its label. */

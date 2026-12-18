@@ -13,9 +13,12 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as AdminRouteImport } from './routes/admin'
 import { Route as AppRouteImport } from './routes/app'
 import { Route as LoginRouteImport } from './routes/login'
+import { Route as PrivacyRouteImport } from './routes/privacy'
+import { Route as TermsRouteImport } from './routes/terms'
 import { Route as AdminIndexRouteImport } from './routes/admin/index'
 import { Route as AdminUsersRouteImport } from './routes/admin/users'
 import { Route as AppIndexRouteImport } from './routes/app/index'
+import { Route as AppFaucetRouteImport } from './routes/app/faucet'
 import { Route as AppTransactionsRouteImport } from './routes/app/transactions'
 import { Route as PaymentShortIdRouteImport } from './routes/payment.$shortId'
 
@@ -39,6 +42,16 @@ const LoginRoute = LoginRouteImport.update({
   path: '/login',
   getParentRoute: () => rootRouteImport,
 } as any)
+const PrivacyRoute = PrivacyRouteImport.update({
+  id: '/privacy',
+  path: '/privacy',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TermsRoute = TermsRouteImport.update({
+  id: '/terms',
+  path: '/terms',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AdminIndexRoute = AdminIndexRouteImport.update({
   id: '/',
   path: '/',
@@ -52,6 +65,11 @@ const AdminUsersRoute = AdminUsersRouteImport.update({
 const AppIndexRoute = AppIndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppFaucetRoute = AppFaucetRouteImport.update({
+  id: '/faucet',
+  path: '/faucet',
   getParentRoute: () => AppRoute,
 } as any)
 const AppTransactionsRoute = AppTransactionsRouteImport.update({
@@ -70,7 +88,10 @@ export interface FileRoutesByFullPath {
   '/admin': typeof AdminRouteWithChildren
   '/app': typeof AppRouteWithChildren
   '/login': typeof LoginRoute
+  '/privacy': typeof PrivacyRoute
+  '/terms': typeof TermsRoute
   '/admin/users': typeof AdminUsersRoute
+  '/app/faucet': typeof AppFaucetRoute
   '/app/transactions': typeof AppTransactionsRoute
   '/payment/$shortId': typeof PaymentShortIdRoute
   '/admin/': typeof AdminIndexRoute
@@ -79,7 +100,10 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/login': typeof LoginRoute
+  '/privacy': typeof PrivacyRoute
+  '/terms': typeof TermsRoute
   '/admin/users': typeof AdminUsersRoute
+  '/app/faucet': typeof AppFaucetRoute
   '/app/transactions': typeof AppTransactionsRoute
   '/payment/$shortId': typeof PaymentShortIdRoute
   '/admin': typeof AdminIndexRoute
@@ -91,7 +115,10 @@ export interface FileRoutesById {
   '/admin': typeof AdminRouteWithChildren
   '/app': typeof AppRouteWithChildren
   '/login': typeof LoginRoute
+  '/privacy': typeof PrivacyRoute
+  '/terms': typeof TermsRoute
   '/admin/users': typeof AdminUsersRoute
+  '/app/faucet': typeof AppFaucetRoute
   '/app/transactions': typeof AppTransactionsRoute
   '/payment/$shortId': typeof PaymentShortIdRoute
   '/admin/': typeof AdminIndexRoute
@@ -104,7 +131,10 @@ export interface FileRouteTypes {
     | '/admin'
     | '/app'
     | '/login'
+    | '/privacy'
+    | '/terms'
     | '/admin/users'
+    | '/app/faucet'
     | '/app/transactions'
     | '/payment/$shortId'
     | '/admin/'
@@ -113,7 +143,10 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/login'
+    | '/privacy'
+    | '/terms'
     | '/admin/users'
+    | '/app/faucet'
     | '/app/transactions'
     | '/payment/$shortId'
     | '/admin'
@@ -124,7 +157,10 @@ export interface FileRouteTypes {
     | '/admin'
     | '/app'
     | '/login'
+    | '/privacy'
+    | '/terms'
     | '/admin/users'
+    | '/app/faucet'
     | '/app/transactions'
     | '/payment/$shortId'
     | '/admin/'
@@ -136,6 +172,8 @@ export interface RootRouteChildren {
   AdminRoute: typeof AdminRouteWithChildren
   AppRoute: typeof AppRouteWithChildren
   LoginRoute: typeof LoginRoute
+  PrivacyRoute: typeof PrivacyRoute
+  TermsRoute: typeof TermsRoute
   PaymentShortIdRoute: typeof PaymentShortIdRoute
 }
 
@@ -169,6 +207,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LoginRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/privacy': {
+      id: '/privacy'
+      path: '/privacy'
+      fullPath: '/privacy'
+      preLoaderRoute: typeof PrivacyRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/terms': {
+      id: '/terms'
+      path: '/terms'
+      fullPath: '/terms'
+      preLoaderRoute: typeof TermsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/admin/': {
       id: '/admin/'
       path: '/'
@@ -188,6 +240,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/app/'
       preLoaderRoute: typeof AppIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/app/faucet': {
+      id: '/app/faucet'
+      path: '/faucet'
+      fullPath: '/app/faucet'
+      preLoaderRoute: typeof AppFaucetRouteImport
       parentRoute: typeof AppRoute
     }
     '/app/transactions': {
@@ -220,11 +279,13 @@ const AdminRouteChildren: AdminRouteChildren = {
 const AdminRouteWithChildren = AdminRoute._addFileChildren(AdminRouteChildren)
 
 interface AppRouteChildren {
+  AppFaucetRoute: typeof AppFaucetRoute
   AppTransactionsRoute: typeof AppTransactionsRoute
   AppIndexRoute: typeof AppIndexRoute
 }
 
 const AppRouteChildren: AppRouteChildren = {
+  AppFaucetRoute: AppFaucetRoute,
   AppTransactionsRoute: AppTransactionsRoute,
   AppIndexRoute: AppIndexRoute,
 }
@@ -236,6 +297,8 @@ const rootRouteChildren: RootRouteChildren = {
   AdminRoute: AdminRouteWithChildren,
   AppRoute: AppRouteWithChildren,
   LoginRoute: LoginRoute,
+  PrivacyRoute: PrivacyRoute,
+  TermsRoute: TermsRoute,
   PaymentShortIdRoute: PaymentShortIdRoute,
 }
 export const routeTree = rootRouteImport

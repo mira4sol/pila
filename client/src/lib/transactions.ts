@@ -9,6 +9,7 @@ const STAGES: Record<Exclude<TxKind, 'bank'>, readonly string[]> = {
   dep: ['Payment detected', 'Confirming channel update', 'Credited to wallet'],
   rcv: ['Received'],
   dl1: ['Seen on Nervos', 'Waiting for confirmations', 'Credited to wallet'],
+  fct: ['Credited to wallet'],
 }
 
 export const stagesOf = (
@@ -47,7 +48,7 @@ export const stageFor = (
 }
 
 export const isIncoming = (t: Transaction): boolean =>
-  t.kind === 'dep' || t.kind === 'dl1' || t.kind === 'rcv'
+  t.kind === 'dep' || t.kind === 'dl1' || t.kind === 'fct' || t.kind === 'rcv'
 
 /** Still changing: in progress or awaiting payment. */
 export const isLive = (t: Transaction): boolean =>
@@ -58,6 +59,7 @@ export const isProblem = (t: Transaction): boolean =>
 
 const TITLES: Record<Exclude<TxKind, 'bank' | 'dep'>, string> = {
   dl1: 'On-chain deposit',
+  fct: 'Testnet faucet',
   rcv: 'Received from Pila user',
   user: 'Sent to Pila user',
   inv: 'Paid Fiber invoice',
@@ -82,6 +84,8 @@ export const txParty = (t: Transaction): string => {
       return 'Via Fiber invoice'
     case 'dl1':
       return 'Via Nervos address'
+    case 'fct':
+      return 'From Pila testnet faucet'
     case 'rcv':
       return `From ${t.party}`
     case 'user':

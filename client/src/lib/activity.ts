@@ -4,6 +4,7 @@ import { bankWithdrawFee } from '#/lib/withdraw'
 import type {
   Deposit,
   DepositStatus,
+  FaucetClaim,
   L1Deposit,
   L1DepositStatus,
   Offramp,
@@ -15,13 +16,13 @@ import type {
 import type { BankPayout, Transaction, TxKind, TxStatus } from '#/types/wallet'
 
 /*
- * The wallet's activity is four API resources: deposits (Fiber invoices),
- * L1 deposits (to the user's CKB address), transfers (to Pila users, over
- * Fiber and on chain) and off-ramps (bank payouts). Each becomes the app's
- * Transaction; its id says which one it came from.
+ * The wallet's activity is five API resources: deposits (Fiber invoices),
+ * L1 deposits (to the user's CKB address), faucet claims (testnet ledger credits),
+ * transfers (to Pila users, over Fiber and on chain) and off-ramps (bank payouts).
+ * Each becomes the app's Transaction; its id says which one it came from.
  */
 
-export const ACTIVITY_SOURCES = ['dep', 'dl1', 'trf', 'off'] as const
+export const ACTIVITY_SOURCES = ['dep', 'dl1', 'fct', 'trf', 'off'] as const
 export type ActivitySource = (typeof ACTIVITY_SOURCES)[number]
 
 export const activityId = (source: ActivitySource, id: string): string =>
@@ -92,6 +93,25 @@ export const l1DepositToTx = (d: L1Deposit, checkedAt: number): Transaction =>
     status: L1_DEPOSIT_STATUS[d.status],
     checkedAt,
     party: d.txHash,
+  })
+
+/* ---------- faucet claims ---------- */
+
+export const faucetClaimToTx = (
+  claim: FaucetClaim,
+  checkedAt: number,
+): Transaction =>
+  build({
+    id: activityId('fct', claim.id),
+    ref: claim.id,
+    kind: 'fct',
+    asset: fromApiAsset(claim.asset),
+    amount: toNumber(claim.amount),
+    fee: 0,
+    ts: Date.parse(claim.createdAt),
+    status: 'success',
+    checkedAt,
+    party: 'Pila testnet faucet',
   })
 
 /* ---------- transfers ---------- */
@@ -200,6 +220,7 @@ type Sourced<T> = { readonly data: readonly T[]; readonly checkedAt: number }
 export const mergeActivity = (
   deposits: Sourced<Deposit>,
   l1Deposits: Sourced<L1Deposit>,
+  faucetClaims: Sourced<FaucetClaim>,
   transfers: Sourced<Transfer>,
   offramps: Sourced<Offramp>,
 ): Transaction[] => {
@@ -212,6 +233,7 @@ export const mergeActivity = (
   return [
     ...deposits.data.map((d) => depositToTx(d, deposits.checkedAt)),
     ...l1Deposits.data.map((d) => l1DepositToTx(d, l1Deposits.checkedAt)),
+    ...faucetClaims.data.map((c) => faucetClaimToTx(c, faucetClaims.checkedAt)),
     ...transfers.data
       .filter((t) => !ownInvoicePayment(t))
       .map((t) => transferToTx(t, transfers.checkedAt)),

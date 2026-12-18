@@ -3,6 +3,8 @@ import { parseActivityId, withExpiry } from '#/lib/activity'
 import {
   depositQuery,
   depositsQuery,
+  faucetClaimQuery,
+  faucetClaimsQuery,
   l1DepositQuery,
   l1DepositsQuery,
   offrampQuery,
@@ -48,8 +50,9 @@ export const useActivity = (): ActivityState => {
     queries: [depositsQuery, transfersQuery, offrampsQuery],
     combine: combineStatus,
   })
-  // Polled with the rest, but kept out of the error state: L1 can be off on the server.
+  // Polled with the rest, but kept out of the error state: L1 or faucet may be unavailable on some builds.
   useQuery(l1DepositsQuery)
+  useQuery(faucetClaimsQuery)
   const transactions = useActivityStore((s) => s.transactions)
   const hasLoaded = useActivityStore(hasLoadedActivity)
   return {
@@ -77,6 +80,10 @@ export const useTransaction = (
   useQuery({
     ...l1DepositQuery(id),
     enabled: parsed?.source === 'dl1',
+  })
+  useQuery({
+    ...faucetClaimQuery(id),
+    enabled: parsed?.source === 'fct',
   })
   useQuery({
     ...transferQuery(id),

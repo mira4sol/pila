@@ -128,6 +128,7 @@ export type WalletTotal = {
 
 export type LedgerEntryType =
   | 'deposit'
+  | 'faucet'
   | 'internal_transfer'
   | 'external_transfer_reserve'
   | 'external_transfer_settle'
@@ -148,6 +149,7 @@ export type WalletTransaction = {
   readonly baseUnits: string
   readonly reference:
     | { readonly kind: 'deposit'; readonly paymentHash: string }
+    | { readonly kind: 'faucet'; readonly claimId: string }
     | { readonly kind: 'transfer'; readonly transferId: string }
     | {
         readonly kind: 'external_transfer'
@@ -223,6 +225,43 @@ export type L1Deposit = {
   readonly requiredConfirmations: number
   readonly creditedAt: IsoDate | null
   readonly createdAt: IsoDate
+}
+
+/* ---------- faucet (testnet) ---------- */
+
+export type FaucetAssetSymbol = 'SUSD' | 'CKB'
+
+export type FaucetAssetStatus = {
+  readonly asset: FaucetAssetSymbol
+  readonly name: string
+  readonly amount: DecimalString
+  readonly baseUnits: string
+  readonly available: boolean
+  readonly lastClaimedAt: IsoDate | null
+  readonly nextAvailableAt: IsoDate | null
+  readonly remainingSeconds: number
+}
+
+export type FaucetStatus = {
+  readonly network: 'testnet'
+  readonly cooldownSeconds: number
+  readonly assets: readonly FaucetAssetStatus[]
+}
+
+export type FaucetClaim = {
+  readonly id: string
+  readonly asset: ApiAssetSymbol
+  readonly amount: DecimalString
+  readonly baseUnits: string
+  readonly ledgerTransactionId: string
+  readonly createdAt: IsoDate
+}
+
+export type FaucetClaimResponse = {
+  readonly claim: FaucetClaim
+  readonly nextAvailableAt: IsoDate
+  readonly cooldownSeconds: number
+  readonly balance: WalletBalance
 }
 
 /* ---------- transfers ---------- */

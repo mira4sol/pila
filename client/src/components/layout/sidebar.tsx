@@ -90,6 +90,9 @@ export const Sidebar = () => {
           Transactions
           <PendingCount />
         </NavItem>
+        <NavItem to="/app/faucet" icon="droplet">
+          Faucet
+        </NavItem>
         {user?.isAdmin ? (
           <NavItem to="/admin" icon="shield">
             Admin

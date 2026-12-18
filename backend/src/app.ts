@@ -8,6 +8,7 @@ import { assetsRouter } from './modules/assets/assets.routes.js';
 import { authRouter } from './modules/auth/auth.routes.js';
 import { banksRouter } from './modules/banks/banks.routes.js';
 import { depositsRouter } from './modules/deposits/deposits.routes.js';
+import { faucetRouter } from './modules/faucet/faucet.routes.js';
 import { dojahWebhookRouter } from './modules/kyc/kyc-webhook.routes.js';
 import { kycRouter } from './modules/kyc/kyc.routes.js';
 import { nearbyRouter } from './modules/nearby/nearby.routes.js';
@@ -48,6 +49,7 @@ export const createApp = (): Express => {
   app.use('/v1/rates', ratesRouter);
   app.use('/v1/wallet', walletRouter);
   app.use('/v1/deposits', depositsRouter);
+  app.use('/v1/faucet', faucetRouter);
   app.use('/v1/payment-links', paymentLinksRouter);
   app.use('/v1/transfers', transfersRouter);
   app.use('/v1/nearby', nearbyRouter);

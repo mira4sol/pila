@@ -15,6 +15,7 @@ const transactionsQuerySchema = z.object({
 
 type Reference =
   | { kind: 'deposit'; paymentHash: string }
+  | { kind: 'faucet'; claimId: string }
   | { kind: 'transfer'; transferId: string }
   | { kind: 'external_transfer'; transferId: string; phase: string }
   | { kind: 'offramp'; offrampId: string; phase: string }
@@ -23,6 +24,7 @@ type Reference =
 const parseReference = (key: string): Reference => {
   const [prefix, id = '', phase = ''] = key.split(':');
   if (prefix === 'deposit') return { kind: 'deposit', paymentHash: id };
+  if (prefix === 'faucet') return { kind: 'faucet', claimId: id };
   if (prefix === 'transfer') return { kind: 'transfer', transferId: id };
   if (prefix === 'ext') return { kind: 'external_transfer', transferId: id, phase };
   if (prefix === 'offramp') return { kind: 'offramp', offrampId: id, phase };
@@ -31,6 +33,7 @@ const parseReference = (key: string): Reference => {
 
 const DESCRIPTIONS: Record<UserLedgerEntry['type'], { in: string; out: string }> = {
   deposit: { in: 'Deposit', out: 'Deposit' },
+  faucet: { in: 'Testnet faucet claim', out: 'Testnet faucet claim' },
   internal_transfer: { in: 'Transfer received', out: 'Transfer sent' },
   external_transfer_reserve: { in: 'External payment', out: 'External payment (amount + max fee reserved)' },
   external_transfer_settle: { in: 'Unused fee reserve refunded', out: 'External payment settled' },

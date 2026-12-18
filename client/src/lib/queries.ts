@@ -23,6 +23,11 @@ import {
   listL1Deposits,
 } from '#/lib/http_requests/deposits.request'
 import {
+  getFaucetClaim,
+  getFaucetStatus,
+  listFaucetClaims,
+} from '#/lib/http_requests/faucet.request'
+import {
   getOfframp,
   listOfframps,
   quoteOfframp,
@@ -63,6 +68,7 @@ const DETAIL_POLL_MS = 2_500
 
 const ACTIVITY_KEY = ['activity'] as const
 const WALLET_TOTAL_KEY = ['wallet', 'total'] as const
+export const FAUCET_STATUS_KEY = ['faucet', 'status'] as const
 
 /** After money moves: balances and every activity list are out of date. */
 export const refreshMoney = async (): Promise<void> => {
@@ -77,6 +83,7 @@ export const refreshWalletData = async (): Promise<void> => {
   await Promise.allSettled([
     queryClient.refetchQueries({ queryKey: WALLET_TOTAL_KEY, type: 'active' }),
     queryClient.refetchQueries({ queryKey: ACTIVITY_KEY, type: 'active' }),
+    queryClient.refetchQueries({ queryKey: FAUCET_STATUS_KEY, type: 'active' }),
     queryClient.refetchQueries({ queryKey: ['rates'], type: 'active' }),
     queryClient.refetchQueries({ queryKey: ['me'], type: 'active' }),
   ])
@@ -183,6 +190,23 @@ export const offrampsQuery = queryOptions({
     query.state.data?.some(isLiveOfframp) ? LIVE_POLL_MS : IDLE_POLL_MS,
 })
 
+export const faucetClaimsQuery = queryOptions({
+  queryKey: [...ACTIVITY_KEY, 'faucet-claims'],
+  queryFn: async () => {
+    const claims = await listFaucetClaims({ limit: ACTIVITY_LIMIT })
+    useActivityStore.getState().setFaucetClaims(claims, Date.now())
+    return claims
+  },
+  refetchInterval: IDLE_POLL_MS,
+})
+
+export const faucetStatusQuery = queryOptions({
+  queryKey: FAUCET_STATUS_KEY,
+  queryFn: getFaucetStatus,
+  staleTime: 10_000,
+  refetchInterval: IDLE_POLL_MS,
+})
+
 /* ---------- single transactions ---------- */
 
 export const depositQuery = (id: string) => {
@@ -246,6 +270,19 @@ export const offrampQuery = (id: string) => {
       query.state.data && isLiveOfframp(query.state.data)
         ? DETAIL_POLL_MS
         : false,
+  })
+}
+
+export const faucetClaimQuery = (id: string) => {
+  const queryKey = ['faucet-claim', id] as const
+  return queryOptions({
+    queryKey,
+    queryFn: async () => {
+      const claim = await getFaucetClaim(id)
+      useActivityStore.getState().upsertFaucetClaim(claim, Date.now())
+      return claim
+    },
+    staleTime: Infinity,
   })
 }
 

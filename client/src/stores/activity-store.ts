@@ -10,11 +10,18 @@ import {
 } from '#/lib/persist'
 import {
   isDeposit,
+  isFaucetClaim,
   isL1Deposit,
   isOfframp,
   isTransfer,
 } from '#/lib/persist-guards'
-import type { Deposit, L1Deposit, Offramp, Transfer } from '#/types/api'
+import type {
+  Deposit,
+  FaucetClaim,
+  L1Deposit,
+  Offramp,
+  Transfer,
+} from '#/types/api'
 import type { Transaction } from '#/types/wallet'
 
 type PersistedActivitySlice = {
@@ -23,6 +30,8 @@ type PersistedActivitySlice = {
   readonly depositsUpdatedAt: number
   readonly l1Deposits: readonly L1Deposit[]
   readonly l1DepositsUpdatedAt: number
+  readonly faucetClaims: readonly FaucetClaim[]
+  readonly faucetClaimsUpdatedAt: number
   readonly transfers: readonly Transfer[]
   readonly transfersUpdatedAt: number
   readonly offramps: readonly Offramp[]
@@ -37,10 +46,12 @@ type ActivityStoreState = PersistedActivitySlice & {
   setOwner: (ownerId: string) => void
   setDeposits: (deposits: readonly Deposit[], updatedAt?: number) => void
   setL1Deposits: (deposits: readonly L1Deposit[], updatedAt?: number) => void
+  setFaucetClaims: (claims: readonly FaucetClaim[], updatedAt?: number) => void
   setTransfers: (transfers: readonly Transfer[], updatedAt?: number) => void
   setOfframps: (offramps: readonly Offramp[], updatedAt?: number) => void
   upsertDeposit: (deposit: Deposit, updatedAt?: number) => void
   upsertL1Deposit: (deposit: L1Deposit, updatedAt?: number) => void
+  upsertFaucetClaim: (claim: FaucetClaim, updatedAt?: number) => void
   upsertTransfer: (transfer: Transfer, updatedAt?: number) => void
   upsertOfframp: (offramp: Offramp, updatedAt?: number) => void
   clearActivity: () => void
@@ -53,6 +64,8 @@ const EMPTY_ACTIVITY: PersistedActivitySlice &
   depositsUpdatedAt: 0,
   l1Deposits: [],
   l1DepositsUpdatedAt: 0,
+  faucetClaims: [],
+  faucetClaimsUpdatedAt: 0,
   transfers: [],
   transfersUpdatedAt: 0,
   offramps: [],
@@ -68,6 +81,8 @@ const buildTransactions = (
     | 'depositsUpdatedAt'
     | 'l1Deposits'
     | 'l1DepositsUpdatedAt'
+    | 'faucetClaims'
+    | 'faucetClaimsUpdatedAt'
     | 'transfers'
     | 'transfersUpdatedAt'
     | 'offramps'
@@ -78,6 +93,7 @@ const buildTransactions = (
   const merged = mergeActivity(
     { data: slice.deposits, checkedAt: slice.depositsUpdatedAt },
     { data: slice.l1Deposits, checkedAt: slice.l1DepositsUpdatedAt },
+    { data: slice.faucetClaims, checkedAt: slice.faucetClaimsUpdatedAt },
     { data: slice.transfers, checkedAt: slice.transfersUpdatedAt },
     { data: slice.offramps, checkedAt: slice.offrampsUpdatedAt },
   )
@@ -115,6 +131,12 @@ const hydrateActivity = (
   const l1DepositsUpdatedAt = isFiniteNumber(persisted.l1DepositsUpdatedAt)
     ? persisted.l1DepositsUpdatedAt
     : 0
+  const faucetClaims = isArrayOf(persisted.faucetClaims, isFaucetClaim)
+    ? persisted.faucetClaims
+    : []
+  const faucetClaimsUpdatedAt = isFiniteNumber(persisted.faucetClaimsUpdatedAt)
+    ? persisted.faucetClaimsUpdatedAt
+    : 0
   const transfers = isArrayOf(persisted.transfers, isTransfer)
     ? persisted.transfers
     : []
@@ -134,6 +156,8 @@ const hydrateActivity = (
     depositsUpdatedAt,
     l1Deposits,
     l1DepositsUpdatedAt,
+    faucetClaims,
+    faucetClaimsUpdatedAt,
     transfers,
     transfersUpdatedAt,
     offramps,
@@ -176,6 +200,16 @@ export const useActivityStore = create<ActivityStoreState>()(
           return {
             l1Deposits,
             l1DepositsUpdatedAt: updatedAt,
+            transactions: buildTransactions(next, s.checkedAtById),
+          }
+        }),
+
+      setFaucetClaims: (faucetClaims, updatedAt = Date.now()) =>
+        set((s) => {
+          const next = { ...s, faucetClaims, faucetClaimsUpdatedAt: updatedAt }
+          return {
+            faucetClaims,
+            faucetClaimsUpdatedAt: updatedAt,
             transactions: buildTransactions(next, s.checkedAtById),
           }
         }),
@@ -230,6 +264,21 @@ export const useActivityStore = create<ActivityStoreState>()(
           }
         }),
 
+      upsertFaucetClaim: (claim, updatedAt = Date.now()) =>
+        set((s) => {
+          const faucetClaims = upsertItem(s.faucetClaims, claim)
+          const checkedAtById = {
+            ...s.checkedAtById,
+            [activityId('fct', claim.id)]: updatedAt,
+          }
+          const next = { ...s, faucetClaims }
+          return {
+            faucetClaims,
+            checkedAtById,
+            transactions: buildTransactions(next, checkedAtById),
+          }
+        }),
+
       upsertTransfer: (transfer, updatedAt = Date.now()) =>
         set((s) => {
           const transfers = upsertItem(s.transfers, transfer)
@@ -272,6 +321,8 @@ export const useActivityStore = create<ActivityStoreState>()(
         depositsUpdatedAt: s.depositsUpdatedAt,
         l1Deposits: s.l1Deposits,
         l1DepositsUpdatedAt: s.l1DepositsUpdatedAt,
+        faucetClaims: s.faucetClaims,
+        faucetClaimsUpdatedAt: s.faucetClaimsUpdatedAt,
         transfers: s.transfers,
         transfersUpdatedAt: s.transfersUpdatedAt,
         offramps: s.offramps,

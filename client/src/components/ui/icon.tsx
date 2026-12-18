@@ -139,6 +139,9 @@ const ICON_PATHS: Record<IconName, ReactNode> = {
     </>
   ),
   activity: <path d="M22 12h-4l-3 9L9 3l-3 9H2" />,
+  droplet: (
+    <path d="M12 2.7 6.3 10.3a7 7 0 1 0 11.4 0z" />
+  ),
 }
 
 type IconProps = {

@@ -157,7 +157,9 @@ const counterparty = (tx: Transaction): string =>
     ? 'Fiber invoice'
     : tx.kind === 'dl1'
       ? 'Nervos address'
-      : txParty(tx).replace(/^(From|To|Invoice) /, '')
+      : tx.kind === 'fct'
+        ? 'Pila testnet faucet'
+        : txParty(tx).replace(/^(From|To|Invoice) /, '')
 
 const TransactionInfo = ({ tx }: { readonly tx: Transaction }) => {
   const { payout } = tx
