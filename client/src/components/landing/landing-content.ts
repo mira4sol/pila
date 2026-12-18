@@ -23,7 +23,7 @@ type LandingQuestion = {
 }
 
 export const ANDROID_TEST_APK_URL =
-  'https://fs.micro1.dev/public/share/5oNwt8hKg4loFkMuwTfpwg'
+  'https://fs.micro1.dev/public/share/vKR09e29XiFdfYPkLUiANw'
 
 export const LANDING_QUESTIONS: ReadonlyArray<LandingQuestion> = [
   {
